@@ -1,0 +1,31 @@
+name: Native iPhone build
+on:
+  workflow_dispatch:
+  push:
+    branches: [native/oil-world-r01]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate original art
+        run: |
+          python -m pip install Pillow==11.3.0
+          python make_art.py
+      - name: Verify C++20 world engine
+        run: |
+          clang++ -std=c++20 -Wall -Wextra -Werror -ISources Sources/TownCore.cpp Tests/core_test.cpp -o /tmp/town-test
+          /tmp/town-test
+      - name: Compile native ARM64 and package IPA
+        run: bash build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DEFACTO_OIL_R01_iPhone
+          path: build/DEFACTO_OIL_R01_unsigned.ipa
+          if-no-files-found: error

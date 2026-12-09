@@ -1,0 +1,33 @@
+#include "TownCore.h"
+#include <array>
+#include <deque>
+#include <algorithm>
+#include <cstdlib>
+namespace {
+constexpr int N=12;
+struct Point { int x,y; bool operator==(const Point&)const=default; };
+constexpr std::array<Point,4> dirs{{{1,0},{-1,0},{0,1},{0,-1}}};
+Point player{5,8}; std::deque<Point> route;
+constexpr std::array<std::array<Point,4>,3> patrol{{{{{3,4},{4,4},{4,5},{3,5}}},{{{7,8},{8,8},{8,9},{7,9}}},{{{10,4},{10,5},{9,5},{9,4}}}}};
+std::array<int,3> phase{};
+int dist(Point a,Point b){return std::abs(a.x-b.x)+std::abs(a.y-b.y);}
+bool in(int x,int y,int a,int b,int c,int d){return x>=a&&x<=b&&y>=c&&y<=d;}
+bool valid(Point p){int x=p.x,y=p.y; return x>=0&&x<N&&y>=0&&y<N&&!in(x,y,1,4,1,3)&&!in(x,y,7,10,1,3)&&!in(x,y,1,2,9,10)&&!in(x,y,10,10,10,10)&&!(x==0&&y==4)&&!(x==11&&y==8)&&!(x==5&&y==10);}
+Point npc(int id){return patrol[id][phase[id]];}
+bool free(Point p){if(!valid(p))return false;for(int i=0;i<3;i++)if(npc(i)==p)return false;return true;}
+int index(Point p){return p.y*N+p.x;}
+bool path(Point goal){if(!free(goal))return false;std::array<int,N*N> prev;prev.fill(-1);std::deque<Point> q{player};prev[index(player)]=index(player);while(!q.empty()){auto p=q.front();q.pop_front();if(p==goal)break;for(auto d:dirs){Point n{p.x+d.x,p.y+d.y};if(free(n)&&prev[index(n)]<0){prev[index(n)]=index(p);q.push_back(n);}}} if(prev[index(goal)]<0)return false;std::deque<Point> next;for(int i=index(goal);i!=index(player);i=prev[i])next.push_front({i%N,i/N});route=std::move(next);return true;}
+}
+extern "C" {
+void town_reset(){player={5,8};route.clear();phase.fill(0);}
+int town_restore(int x,int y){Point p{x,y};if(!free(p))return 0;player=p;route.clear();return 1;}
+int town_walkable(int x,int y){return valid({x,y});}
+int town_target(int x,int y){route.clear();return path({x,y});}
+int town_approach(int id){route.clear();if(id<0||id>=3)return 0;auto p=npc(id);if(dist(player,p)<=1)return 1;auto choices=dirs;std::sort(choices.begin(),choices.end(),[&](Point a,Point b){return dist(player,{p.x+a.x,p.y+a.y})<dist(player,{p.x+b.x,p.y+b.y});});for(auto d:choices)if(path({p.x+d.x,p.y+d.y}))return 1;return 0;}
+int town_step(){if(route.empty())return 0;if(!free(route.front())){auto goal=route.back();route.clear();if(!path(goal)||route.empty())return 0;}player=route.front();route.pop_front();return 1;}
+int town_x(){return player.x;}int town_y(){return player.y;}
+int town_npc_x(int id){return id>=0&&id<3?npc(id).x:-1;}int town_npc_y(int id){return id>=0&&id<3?npc(id).y:-1;}
+int town_near(int id){return id>=0&&id<3&&dist(player,npc(id))<=1;}
+int town_tick_npc(int id){if(id<0||id>=3)return 0;int next=(phase[id]+1)%4;auto p=patrol[id][next];if(p==player||!free(p)||std::find(route.begin(),route.end(),p)!=route.end())return 0;phase[id]=next;return 1;}
+int town_has_path(){return !route.empty();}
+}
