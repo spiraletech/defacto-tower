@@ -2,7 +2,7 @@ name: Native iPhone build
 on:
   workflow_dispatch:
   push:
-    branches: [native/oil-world-r01]
+    branches: [native/soul-r02-memory]
 permissions:
   contents: read
 jobs:
@@ -22,10 +22,14 @@ jobs:
         run: |
           clang++ -std=c++20 -Wall -Wextra -Werror -ISources Sources/TownCore.cpp Tests/core_test.cpp -o /tmp/town-test
           /tmp/town-test
+      - name: Verify Swift memory store
+        run: |
+          swiftc Sources/MemoryStore.swift Tests/MemoryTests.swift -o /tmp/memory-test
+          /tmp/memory-test
       - name: Compile native ARM64 and package IPA
         run: bash build_ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: DEFACTO_OIL_R01_iPhone
-          path: build/DEFACTO_OIL_R01_unsigned.ipa
+          name: DEFACTO_SOUL_R02.1_iPhone
+          path: build/DEFACTO_SOUL_R02.1_unsigned.ipa
           if-no-files-found: error
