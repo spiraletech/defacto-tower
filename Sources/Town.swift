@@ -81,7 +81,7 @@ final class TownController:UIViewController {
     private func row(_ views:[UIView])->UIStackView {let s=UIStackView(arrangedSubviews:views);s.axis = .horizontal;s.spacing=8;s.alignment = .center;return s}
     override func viewDidLoad(){super.viewDidLoad();view.backgroundColor=charcoal;sk.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(sk)
         let safe=view.safeAreaLayoutGuide;NSLayoutConstraint.activate([sk.topAnchor.constraint(equalTo:view.topAnchor),sk.bottomAnchor.constraint(equalTo:view.bottomAnchor),sk.leadingAnchor.constraint(equalTo:view.leadingAnchor),sk.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
-        let title=label("DEFACTO TOWN",22,true), subtitle=label("HAKUI  /  SOUL · R02.1",11);let header=UIStackView(arrangedSubviews:[title,subtitle]);header.axis = .vertical;header.spacing=3;header.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(header)
+        let title=label("DEFACTO TOWN",22,true), subtitle=label("HAKUI  /  SOUL · R02.2",11);let header=UIStackView(arrangedSubviews:[title,subtitle]);header.axis = .vertical;header.spacing=3;header.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(header)
         let focus=row([button("Center",#selector(center)),button("Menu",#selector(openMenu))]);focus.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(focus)
         NSLayoutConstraint.activate([header.topAnchor.constraint(equalTo:safe.topAnchor,constant:12),header.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:16),focus.centerYAnchor.constraint(equalTo:header.centerYAnchor),focus.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-16),header.trailingAnchor.constraint(lessThanOrEqualTo:focus.leadingAnchor,constant:-8)])
         status.font=serif(12);status.textColor=cream;status.numberOfLines=2;count.font=serif(11);count.textColor=cream
@@ -136,7 +136,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("HAKUI · SOUL R02.1",12,true))
+        stack.addArrangedSubview(titleLabel("HAKUI · SOUL R02.2",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)

@@ -14,5 +14,5 @@ file "$APP/DefactoTown"
 xcrun lipo "$APP/DefactoTown" -verify_arch arm64
 plutil -lint "$APP/Info.plist"
 xcrun vtool -show-build "$APP/DefactoTown"
-(cd build && rm -f DEFACTO_SOUL_R02.1_unsigned.ipa && zip -qr DEFACTO_SOUL_R02.1_unsigned.ipa Payload)
-unzip -t build/DEFACTO_SOUL_R02.1_unsigned.ipa
+(cd build && rm -f DEFACTO_SOUL_R02.2_unsigned.ipa && zip -qr DEFACTO_SOUL_R02.2_unsigned.ipa Payload)
+unzip -t build/DEFACTO_SOUL_R02.2_unsigned.ipa
