@@ -39,6 +39,12 @@ for y in (4.5,7.5):line(ground,iso(-.5,y),iso(11.5,y),'#e3c496',4)
 for _ in range(500):
  x=random.uniform(-.35,11.35);y=random.choice([random.uniform(3.7,4.4),random.uniform(8,11.3)]);p=iso(x,y);r=random.randint(1,3);ImageDraw.Draw(ground).ellipse((p[0]-r,p[1]-1,p[0]+r,p[1]+1),fill=random.choice(['#b7562f','#d68c38','#b9a05b','#7f462f']))
 ground.save(A/'ground.png'); manifest=[]; layers=[]
+ACTOR_HEIGHT=86
+DOOR_CLEAR_HEIGHT=110
+DOOR_HALF_WIDTH=.80
+assert DOOR_CLEAR_HEIGHT >= ACTOR_HEIGHT*1.25
+assert DOOR_HALF_WIDTH*2*44 >= 64
+entrances=[]
 def save_obj(im,name,x,y):
  bb=im.getbbox();im.crop(bb).save(A/(name+'.png')); cx=(bb[0]+bb[2])/2;cy=(bb[1]+bb[3])/2; manifest.append(dict(name=name,x=cx-O[0],y=O[1]-cy,depth=x+y));layers.append((x+y,im))
 def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
@@ -59,22 +65,37 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    if x<b:line(im,plane(x,e,z-9),plane(x,e,z),'#a58b70',1)
  for x in (a,b-.12):
   front(x,x+.12,9,height-9,'c6a77c')
- for z in range(39,height-18,34):
+ mid=(a+b)/2
+ # Tall ground-floor glazing, separated from the central doorway.
+ for x in range(x0,x1+1):
+  if abs(x-mid) >= DOOR_HALF_WIDTH+.35:
+   front(x-.32,x+.32,35,65,'645749')
+   front(x-.25,x+.25,39,57,'394c50')
+   front(x-.21,x+.21,41,13,'af8c5d')
+   line(im,plane(x,e,39),plane(x,e,96),'#c9b089',2)
+   line(im,plane(x-.25,e,68),plane(x+.25,e,68),'#c9b089',1)
+   front(x-.36,x+.36,32,3,'dec49a')
+ for y in range(y0,y1+1):
+  flank(y-.30,y+.30,35,65,'544b43')
+  flank(y-.23,y+.23,39,57,'36545c')
+  line(im,plane(b,y,39),plane(b,y,96),'#ad9775',2)
+  line(im,plane(b,y-.23,68),plane(b,y+.23,68),'#ad9775',1)
+  flank(y-.34,y+.34,32,3,'b19a7c')
+ # Upper story begins above the human-scale entry.
+ for z in range(143,height-24,34):
   front(a,b,z-5,3,'d4b995');flank(c,e,z-5,3,'98816a')
   for x in range(x0,x1+1):
-   front(x-.32,x+.32,z,27,'645749')
-   front(x-.25,x+.25,z+3,20,'394c50')
-   front(x-.21,x+.21,z+4,8,'af8c5d' if (x+z//34)%3==0 else '5b7777')
-   line(im,plane(x,e,z+3),plane(x,e,z+23),'#c9b089',2)
-   line(im,plane(x-.25,e,z+13),plane(x+.25,e,z+13),'#c9b089',1)
+   front(x-.32,x+.32,z,23,'645749')
+   front(x-.25,x+.25,z+3,17,'394c50')
+   front(x-.21,x+.21,z+4,5,'af8c5d' if (x+z//34)%3==0 else '5b7777')
+   line(im,plane(x,e,z+3),plane(x,e,z+20),'#c9b089',2)
+   line(im,plane(x-.25,e,z+11),plane(x+.25,e,z+11),'#c9b089',1)
    front(x-.37,x+.37,z-2,3,'dec49a')
-   front(x-.34,x+.34,z+25,3,'d0b18b')
   for y in range(y0,y1+1):
-   flank(y-.28,y+.28,z,26,'544b43')
-   flank(y-.21,y+.21,z+3,20,'36545c')
-   line(im,plane(b,y,z+3),plane(b,y,z+23),'#ad9775',1)
+   flank(y-.28,y+.28,z,23,'544b43')
+   flank(y-.21,y+.21,z+3,17,'36545c')
+   line(im,plane(b,y,z+3),plane(b,y,z+20),'#ad9775',1)
    flank(y-.32,y+.32,z-2,3,'b19a7c')
- mid=(a+b)/2
  # Each building has a distinctive silhouette and street-level identity.
  if name=='forge':
   rise=32; ridge=(c+e)/2
@@ -116,27 +137,41 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
   for j in range(1,7):
    y=ridge+(e-ridge)*j/7
    line(im,plane(a,y,height+rise*(1-j/7)),plane(b,y,height+rise*(1-j/7)),'#87583d',2)
- # Street-level entrance with inset wood and glass, lintel, and warm lamp.
- front(mid-.5,mid+.5,0,35,'55443a')
- front(mid-.39,mid+.39,1,31,'7e513b')
- front(mid-.31,mid+.31,16,13,'50676a')
- line(im,plane(mid,e,2),plane(mid,e,30),'#c4a376',2)
- front(mid-.58,mid+.58,32,5,'dcc199')
- front(mid-.52,mid+.52,0,3,'b6a186')
- for x in [mid-.82,mid+.82]:
-  px,py=plane(x,e,24);d.rectangle((px-3,py-5,px+3,py+4),fill='#56473a');d.rectangle((px-2,py-3,px+2,py+2),fill='#efcf82')
- if name=='kiosk':
+ # Measured entrance: a clear 110px opening, 70.4px projected width.
+ assert height >= DOOR_CLEAR_HEIGHT+32
+ assert mid-DOOR_HALF_WIDTH-.07 >= a and mid+DOOR_HALF_WIDTH+.07 <= b
+ front(mid-.88,mid+.88,0,115,'55443a')
+ front(mid-DOOR_HALF_WIDTH,mid+DOOR_HALF_WIDTH,1,DOOR_CLEAR_HEIGHT,'79523d')
+ front(mid-.70,mid+.70,48,55,'425f65')
+ front(mid-.67,mid+.67,51,49,'506f72')
+ for x in [mid-.36,mid,mid+.36]:
+  line(im,plane(x,e,48),plane(x,e,103),'#bba07a',2)
+ line(im,plane(mid-.70,e,77),plane(mid+.70,e,77),'#bba07a',2)
+ line(im,plane(mid,e,3),plane(mid,e,110),'#c4a376',2)
+ for x in [mid-.10,mid+.10]:
+  px,py=plane(x,e,42);d.rectangle((px-1,py-2,px+1,py+2),fill='#e8c980')
+ front(mid-.88,mid+.88,111,5,'dcc199')
+ front(mid-.86,mid+.86,0,2,'b6a186')
+ if name!='kiosk':
+  for x in [mid-1.12,mid+1.12]:
+   px,py=plane(x,e,72);d.rectangle((px-3,py-5,px+3,py+4),fill='#56473a');d.rectangle((px-2,py-3,px+2,py+2),fill='#efcf82')
+ else:
+  # Awning stays above the door opening, never crosses the walkable clearance.
   for j in range(8):
    l=a+(b-a)*j/8;r=a+(b-a)*(j+1)/8
-   face([plane(l,e,30),plane(r,e,30),plane(r,e+.18,22),plane(l,e+.18,22)],'b16f45' if j%2 else 'e7c693',3)
- sx,sy=plane(mid,e,43 if name!='kiosk' else 45)
+   face([plane(l,e,126),plane(r,e,126),plane(r,e+.18,118),plane(l,e+.18,118)],'b16f45' if j%2 else 'e7c693',3)
+ bottom=plane(mid,e,1);top=plane(mid,e,1+DOOR_CLEAR_HEIGHT)
+ assert abs(bottom[1]-top[1])==DOOR_CLEAR_HEIGHT
+ assert 0<=top[1]<bottom[1]<H
+ entrances.append((name,DOOR_CLEAR_HEIGHT,DOOR_HALF_WIDTH*2*44))
+ sx,sy=plane(mid,e,134 if name!='kiosk' else 145)
  box=d.textbbox((0,0),sign,font=font(12));tw=box[2]-box[0]
  d.rounded_rectangle((sx-tw/2-6,sy-9,sx+tw/2+6,sy+9),radius=3,fill='#34483e',outline='#dec18a',width=2)
  d.text((sx,sy),sign,anchor='mm',font=font(12),fill='#fae5bd')
  save_obj(im,name,mid,e)
-building('forge',1,4,1,3,116,'ba9872','90735c','6b4c3d','BUILD FORGE')
-building('archive',7,10,1,3,142,'c3b08c','91806a','53625b','ARCHIVE SPIRE')
-building('kiosk',1,2,9,10,62,'c29a69','947458','6b543c','ETHERTECH')
+building('forge',1,4,1,3,174,'ba9872','90735c','6b4c3d','BUILD FORGE')
+building('archive',7,10,1,3,204,'c3b08c','91806a','53625b','ARCHIVE SPIRE')
+building('kiosk',1,2,9,10,156,'c29a69','947458','6b543c','ETHERTECH')
 def tree(name,x,y):
  im=Image.new('RGBA',(W,H));px,py=iso(x,y);d=ImageDraw.Draw(im);d.ellipse((px-24,py-9,px+25,py+9),fill=(35,27,21,100));d.polygon([(px-5,py),(px+5,py),(px+3,py-66),(px-3,py-65)],fill='#62402a')
  for _ in range(480):
@@ -182,9 +217,14 @@ for name,(skin,hair,coat,pants,visor) in spec.items():
   rect((20,54,25,57),shade(coat,27))
   if name=='form':rect((40,54,44,59),'#d8b982');rect((41,55,43,56),'#af7354')
  # Head: pixel clusters, silhouette highlights and distinct accessories.
- poly([(16,7),(25,3),(39,3),(48,8),(53,16),(53,32),(49,41),(40,46),(24,46),(15,40),(11,32),(11,17)],skin,outline)
- poly([(13,22),(17,24),(17,35),(23,41),(39,44),(25,44),(16,39),(13,32)],shade(skin,-24))
- ln([(19,12),(24,8),(38,8)],shade(skin,22),2)
+ if name=='op':
+  # Face geometry begins below the brim; no scalp exists behind the cone.
+  poly([(14,23),(50,23),(51,31),(47,41),(39,46),(25,46),(17,41),(13,32)],skin,outline)
+  poly([(15,26),(18,27),(18,35),(24,41),(39,44),(25,44),(17,39),(15,32)],shade(skin,-24))
+ else:
+  poly([(16,7),(25,3),(39,3),(48,8),(53,16),(53,32),(49,41),(40,46),(24,46),(15,40),(11,32),(11,17)],skin,outline)
+  poly([(13,22),(17,24),(17,35),(23,41),(39,44),(25,44),(16,39),(13,32)],shade(skin,-24))
+  ln([(19,12),(24,8),(38,8)],shade(skin,22),2)
  if name=='saelis':
   poly([(16,7),(25,3),(40,3),(49,9),(52,17),(12,17),(13,12)],'#c5ceca',outline)
   rect((24,6,38,9),'#f4f4eb');rect((17,13,46,15),'#9fada8')
@@ -211,6 +251,12 @@ for name,(skin,hair,coat,pants,visor) in spec.items():
   rect((19,22,45,28),shade(visor,-40));rect((20,22,44,26),visor);ln([(21,22),(42,22)],shade(visor,45))
   rect((17,35,22,36),'#c68c79');rect((42,35,47,36),'#c68c79')
   ln([(28,38),(35,38)],'#8c5f50',2)
+ if name=='op':
+  # Every opaque pixel above the face must belong to the hat palette.
+  hat_colors={rgb(c) for c in ['#bd965f','#60452f','#e6c284','#977044','#f3d28c']}
+  for yy in range(23):
+   for xx in range(im.width):
+    p=im.getpixel((xx,yy));assert p[3]==0 or p[:3] in hat_colors, (xx,yy,p)
  im.save(A/(name+'.png'))
 icon=Image.new('RGB',(1024,1024),'#314437');d=ImageDraw.Draw(icon);d.rounded_rectangle((90,90,934,934),radius=135,fill='#b99c6e',outline='#e8d4a1',width=18);ico=Image.open(A/'saelis.png').resize((576,774),Image.Resampling.NEAREST);icon.paste(ico,(224,125),ico);icon.save(A/'AppIcon.png')
 (A/'scenery.json').write_text(json.dumps(manifest,indent=2))
@@ -218,7 +264,7 @@ for name,x,y in [('director',5,8),('op',3,4),('saelis',7,8),('form',10,4)]:
  im=Image.new('RGBA',(W,H));a=Image.open(A/(name+'.png'));px,py=iso(x,y);im.alpha_composite(a,(round(px-a.width/2),round(py-a.height+4)));layers.append((x+y,im))
 base=Image.new('RGBA',(W,H),'#302e29');base.alpha_composite(ground)
 for _,im in sorted(layers,key=lambda x:x[0]):base.alpha_composite(im)
-base.crop((125,45,975,690)).convert('RGB').save(A/'preview.jpg',quality=94)
+base.crop((125,0,975,690)).convert('RGB').save(A/'preview.jpg',quality=94)
 
 # Art contract: names and actor dimensions remain compatible with native scene.
 for name in spec:
@@ -227,3 +273,7 @@ for name in spec:
 assert {m['name'] for m in manifest} == {'forge','archive','kiosk','tree1','tree2','tree3','tree4','lamp'}
 assert all(Image.open(A/(m['name']+'.png')).getbbox() for m in manifest)
 print('PASS: actor dimensions, scenery manifest, nonempty original artwork')
+
+assert len(entrances)==3
+for name,h,w in entrances:print(f'PASS: {name} clear opening {h}px x {w:.1f}px vs 86px actor')
+print('PASS: OP hat-only silhouette above face')
