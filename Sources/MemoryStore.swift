@@ -9,6 +9,7 @@ struct WorldSave: Codable {
     let created: Date
     var x: Int = 5
     var y: Int = 8
+    var room: Int? = nil // absent in R01 saves means town
     var visits: Int = 0
     var encounters: [Encounter] = []
 }
@@ -67,9 +68,14 @@ final class MemoryStore {
         return commit(candidate)
     }
     @discardableResult func position(_ x: Int, _ y: Int) -> Bool {
-        guard (0..<12).contains(x), (0..<12).contains(y), var current = book.current else { return false }
-        if current.x == x && current.y == y { return true }
-        current.x = x; current.y = y
+        location(room: book.current?.room ?? 0,x:x,y:y)
+    }
+    @discardableResult func location(room: Int,x: Int,y: Int) -> Bool {
+        guard (0...2).contains(room) else { return false }
+        let limit = room == 0 ? 12 : 6
+        guard (0..<limit).contains(x), (0..<limit).contains(y), var current = book.current else { return false }
+        if current.x == x && current.y == y && (current.room ?? 0) == room { return true }
+        current.x = x; current.y = y; current.room = room == 0 ? nil : room
         var candidate = book; candidate.current = current
         return commit(candidate)
     }

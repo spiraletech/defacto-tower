@@ -3,6 +3,12 @@
 extern "C" {
 #endif
 void town_reset(void);
+int town_room(void);
+int town_restore_location(int room,int x,int y);
+int town_approach_door(int id);
+int town_enter(int id);
+int town_approach_exit(void);
+int town_exit(void);
 int town_restore(int x,int y);
 int town_walkable(int x,int y);
 int town_target(int x,int y);

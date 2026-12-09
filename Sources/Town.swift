@@ -23,6 +23,7 @@ final class TownScene: SKScene {
     private var last:TimeInterval=0, motion:TimeInterval=0, patrol:TimeInterval=0
     private var pending:Int?; private var talking:Int?; private var didStart=false
     private var targetMark:SKShapeNode?
+    private var portal:Int? // 1 EtherTech, 2 SafeHouse, 0 exit
     var onDialogue:((Int)->Void)?; var onStatus:((String)->Void)?
     private func p(_ x:Int32,_ y:Int32)->CGPoint { CGPoint(x:CGFloat(x-y)*44,y:-CGFloat(x+y)*22) }
     private func place(_ node:SKSpriteNode,_ x:Int32,_ y:Int32, animate:Bool){
@@ -32,24 +33,76 @@ final class TownScene: SKScene {
     override func didMove(to view:SKView){
         guard !didStart else{return};didStart=true
         backgroundColor=charcoal;addChild(world);addChild(eye);camera=eye
-        let map=SKSpriteNode(texture:texture("ground"),size:CGSize(width:1100,height:840));map.position=CGPoint(x:0,y:-145);map.zPosition = -100;world.addChild(map)
-        if let url=Bundle.main.url(forResource:"scenery",withExtension:"json"),let data=try? Data(contentsOf:url),let items=try? JSONDecoder().decode([Scenery].self,from:data){
-            for item in items { let t=texture(item.name); let n=SKSpriteNode(texture:t);n.size=t.size();n.position=CGPoint(x:CGFloat(item.x),y:CGFloat(item.y));n.zPosition=CGFloat(item.depth)*10;world.addChild(n);scenery.append(n) }
-        }
         town_reset()
-        if let saved = MemoryStore.shared.book.current { _ = town_restore(Int32(clamping:saved.x), Int32(clamping:saved.y)) }
-        _ = MemoryStore.shared.position(Int(town_x()), Int(town_y()))
+        if let saved=MemoryStore.shared.book.current {
+            _ = town_restore_location(Int32(clamping:saved.room ?? 0),Int32(clamping:saved.x),Int32(clamping:saved.y))
+        }
+        saveLocation();renderWorld()
+    }
+    private func saveLocation(){_ = MemoryStore.shared.location(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()))}
+    private func renderWorld(){
+        world.removeAllChildren();npcs.removeAll();scenery.removeAll();targetMark=nil;pending=nil;portal=nil;talking=nil;motion=0;patrol=0
+        if town_room()==0 {
+            let map=SKSpriteNode(texture:texture("ground"),size:CGSize(width:1100,height:840));map.position=CGPoint(x:0,y:-145);map.zPosition = -100;world.addChild(map)
+            if let url=Bundle.main.url(forResource:"scenery",withExtension:"json"),let data=try? Data(contentsOf:url),let items=try? JSONDecoder().decode([Scenery].self,from:data){
+                for item in items {let t=texture(item.name);let n=SKSpriteNode(texture:t);n.size=t.size();n.position=CGPoint(x:CGFloat(item.x),y:CGFloat(item.y));n.zPosition=CGFloat(item.depth)*10;world.addChild(n);scenery.append(n)}
+            }
+            for i in residents.indices {let n=makeActor(residents[i].asset);place(n,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:false);npcs.append(n)}
+        } else {drawRoom()}
         actor=makeActor("director");place(actor,town_x(),town_y(),animate:false)
-        for i in residents.indices { let n=makeActor(residents[i].asset);place(n,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:false);npcs.append(n) }
-        fit();eye.position=CGPoint(x:actor.position.x*0.35,y:-165);onStatus?("Tap a street tile to walk · Tap a resident to talk")
+        fit();eye.removeAllActions()
+        eye.position = town_room()==0 ? CGPoint(x:actor.position.x*0.35,y:-165) : CGPoint(x:0,y:-70)
+        onStatus?(town_room()==0 ? "Tap a door to enter" : "Tap the threshold to leave")
+    }
+    private func roomPoint(_ x:CGFloat,_ y:CGFloat,_ z:CGFloat=0)->CGPoint{CGPoint(x:(x-y)*44,y:-(x+y)*22+z)}
+    private func polygon(_ points:[CGPoint],_ fill:UIColor,_ stroke:UIColor,_ depth:CGFloat){
+        let path=CGMutablePath();guard let first=points.first else{return};path.move(to:first);for point in points.dropFirst(){path.addLine(to:point)};path.closeSubpath()
+        let node=SKShapeNode(path:path);node.fillColor=fill;node.strokeColor=stroke;node.lineWidth=1;node.zPosition=depth;world.addChild(node)
+    }
+    private func drawRoom(){
+        let safe=town_room()==2
+        let wall=UIColor(red:safe ? 0.48:0.72,green:safe ? 0.58:0.54,blue:safe ? 0.53:0.39,alpha:1)
+        let trim=UIColor(red:0.30,green:0.25,blue:0.21,alpha:1)
+        let floor=UIColor(red:0.61,green:0.48,blue:0.34,alpha:1)
+        for y in 0..<6 {for x in 0..<6 {
+            let a=CGFloat(x),b=CGFloat(y)
+            polygon([roomPoint(a-0.5,b-0.5),roomPoint(a+0.5,b-0.5),roomPoint(a+0.5,b+0.5),roomPoint(a-0.5,b+0.5)],floor.withAlphaComponent((x+y)%2==0 ? 1:0.90),trim,-100)
+        }}
+        let lo:CGFloat = -0.5, hi:CGFloat = 5.5, h:CGFloat = 102
+        polygon([roomPoint(lo,lo),roomPoint(hi,lo),roomPoint(hi,lo,h),roomPoint(lo,lo,h)],wall,trim,-90)
+        polygon([roomPoint(lo,lo),roomPoint(lo,hi),roomPoint(lo,hi,h),roomPoint(lo,lo,h)],wall.withAlphaComponent(0.82),trim,-89)
+        polygon([roomPoint(lo,lo,h),roomPoint(hi,lo,h),roomPoint(hi,lo,h+5),roomPoint(lo,lo,h+5)],trim,trim,-88)
+        polygon([roomPoint(lo,lo,h),roomPoint(lo,hi,h),roomPoint(lo,hi,h+5),roomPoint(lo,lo,h+5)],trim,trim,-88)
+        polygon([roomPoint(1.5,5.5),roomPoint(2.5,5.5),roomPoint(2.5,6.05),roomPoint(1.5,6.05)],gold,trim,-80)
+        let arrow=SKLabelNode(fontNamed:"Menlo-Bold");arrow.text="↓";arrow.fontColor=cream;arrow.fontSize=22;arrow.verticalAlignmentMode = .center;arrow.position=roomPoint(2,5.83);arrow.zPosition = -79;world.addChild(arrow)
+    }
+    private func doorHit(_ point:CGPoint)->Int?{
+        for (id,x) in [(1,2.5),(2,8.5)] {
+            let base=roomPoint(CGFloat(x),3.48)
+            let dx=point.x-base.x, dy=point.y-(base.y-dx*0.5)
+            if abs(dx)<=40 && dy >= -8 && dy<=118{return id}
+        }
+        return nil
+    }
+    private func startPortal(_ id:Int){
+        pending=nil;portal=nil;targetMark?.removeFromParent()
+        let ok=id==0 ? town_approach_exit():town_approach_door(Int32(id))
+        if ok != 0 {portal=id}
+    }
+    private func finishPortal(_ id:Int){
+        portal=nil
+        let ok=id==0 ? town_exit():town_enter(Int32(id))
+        guard ok != 0 else{return}
+        saveLocation();renderWorld()
+        world.removeAllActions();world.alpha=0.0;world.run(.fadeIn(withDuration:0.18))
     }
     private func makeActor(_ name:String)->SKSpriteNode {let n=SKSpriteNode(texture:texture(name),size:CGSize(width:64,height:86));n.anchorPoint=CGPoint(x:0.5,y:4.0/86.0);world.addChild(n);return n}
-    private func fit(){eye.setScale(max(1.15,850/max(size.width,1)))}
+    private func fit(){eye.setScale(town_room()==0 ? max(1.15,850/max(size.width,1)):max(1.0,580/max(size.width,1)))}
     override func didChangeSize(_ oldSize:CGSize){super.didChangeSize(oldSize);if didStart{fit()}}
     func center(){eye.removeAllActions();eye.run(.move(to:CGPoint(x:actor.position.x*0.45,y:actor.position.y*0.35-130),duration:0.28))}
     func closeDialogue(){talking=nil;onStatus?("Tap a street tile to walk · Tap a resident to talk")}
     func approach(_ id:Int){
-        guard didStart,residents.indices.contains(id) else{return};talking=nil;targetMark?.removeFromParent();pending=id
+        guard didStart,town_room()==0,residents.indices.contains(id) else{return};portal=nil;talking=nil;targetMark?.removeFromParent();pending=id
         if town_approach(Int32(id))==0 {pending=nil;onStatus?("No route to that resident");return}
         if town_near(Int32(id)) != 0 {open(id)} else {onStatus?("Walking to \(residents[id].name)…")}
     }
@@ -57,7 +110,11 @@ final class TownScene: SKScene {
     override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?){
         guard didStart,talking==nil,let touch=touches.first else{return};let point=touch.location(in:world)
         for i in npcs.indices.sorted(by:{npcs[$0].zPosition>npcs[$1].zPosition}) {if npcs[i].contains(point){approach(i);return}}
-        let xf=point.x/44, yf = -point.y/22;let x=Int32(((xf+yf)/2).rounded()),y=Int32(((yf-xf)/2).rounded());pending=nil
+        if town_room()==0,let door=doorHit(point){startPortal(door);return}
+        let xf=point.x/44, yf = -point.y/22
+        let rx=(xf+yf)/2,ry=(yf-xf)/2
+        if town_room() != 0 && rx>=1.4 && rx<=2.6 && ry>=5.35 && ry<=6.2 {startPortal(0);return}
+        let x=Int32(rx.rounded()),y=Int32(ry.rounded());pending=nil;portal=nil
         targetMark?.removeFromParent(); if town_target(x,y)==0{onStatus?("That tile is blocked");return}
         let mark=SKShapeNode(ellipseOf:CGSize(width:43,height:20));mark.strokeColor=cream;mark.fillColor=gold.withAlphaComponent(0.18);mark.lineWidth=2;mark.position=p(x,y);mark.zPosition=CGFloat(x+y)*10+1;world.addChild(mark);targetMark=mark;onStatus?("Exploring Main Avenue")
     }
@@ -65,11 +122,13 @@ final class TownScene: SKScene {
         guard didStart else{return};let dt=last==0 ? 0 : min(0.1,max(0,currentTime-last));last=currentTime
         guard talking==nil else{return};motion+=dt;patrol+=dt
         if motion>=0.20 {motion=0
-            if town_step() != 0 {place(actor,town_x(),town_y(),animate:true);_ = MemoryStore.shared.position(Int(town_x()),Int(town_y()))}
+            let stepped=town_step()
+            if stepped != 0 {place(actor,town_x(),town_y(),animate:true);saveLocation()}
+            if stepped==0 && town_has_path()==0,let id=portal {finishPortal(id);return}
             if town_has_path()==0 {targetMark?.removeFromParent();if let id=pending {if town_near(Int32(id)) != 0{open(id)}else{pending=nil;onStatus?("Resident moved. Tap to approach again.")}}}
         }
         if patrol>=2.1 {patrol=0;for i in npcs.indices where pending != i {if town_tick_npc(Int32(i)) != 0{place(npcs[i],town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:true)}}}
-        if !eye.hasActions(){let goal=CGPoint(x:actor.position.x*0.42,y:actor.position.y*0.25-105);let f=CGFloat(min(1,dt*2.3));eye.position=CGPoint(x:eye.position.x+(goal.x-eye.position.x)*f,y:eye.position.y+(goal.y-eye.position.y)*f)}
+        if town_room()==0 && !eye.hasActions(){let goal=CGPoint(x:actor.position.x*0.42,y:actor.position.y*0.25-105);let f=CGFloat(min(1,dt*2.3));eye.position=CGPoint(x:eye.position.x+(goal.x-eye.position.x)*f,y:eye.position.y+(goal.y-eye.position.y)*f)}
     }
 }
 
@@ -136,7 +195,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · GENESIS R01",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · THRESHOLD R02",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -199,7 +258,8 @@ final class MemoryArchiveController:UIViewController {
         render()
     }
     private func describe(_ w:WorldSave)->String {
-        "World \(w.id) · \(formatter.string(from:w.created))\nPosition: \(w.x), \(w.y) · \(w.visits) encounters"
+        let roomName = w.room == 1 ? "EtherTech" : w.room == 2 ? "SafeHouse" : "Town"
+        return "World \(w.id) · \(formatter.string(from:w.created))\nPosition: \(roomName) · \(w.x), \(w.y) · \(w.visits) encounters"
     }
     private func render(_ message:String?=nil){
         var lines=["PRIVATE LOCAL MEMORY","Stored on this device. Not connected to ChatGPT, an AI model, or external automation.",""]

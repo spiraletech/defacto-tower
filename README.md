@@ -13,3 +13,6 @@ EtherTech and SafeHouse signs; street-facing chip rack and soda display, YUM! mo
 
 ## myetechxo — GENESIS R01 / CARTRIDGE
 Development candidate from R03.1. Shared footprint definition in Sources/WorldLayout.def: headquarters 67% original depth, kiosk 78% (retains both occupied tile centres). Front anchor, door scale, YUM orientation, local save key and bundle identifier preserved. Original random stream retained for unrelated sprites. Native IPA size gate: 1 MiB for this visual-only milestone. No new furniture, rooms, chat, networking or live intelligence in this candidate. Physical frame-time, memory and visual checks remain required. Future open-ended NPC chat, read-only repository context and authenticated internet access remain separate milestones.
+
+## THRESHOLD R02
+Tap either headquarters entrance to approach and enter an independent, empty 6x6 interior. Tap the small exit threshold to return to the matching exterior entrance. Room position is stored in an optional field compatible with R01 saves. Outdoor NPCs remain unchanged and are not simulated indoors. No furniture or new chat engine. Native regression includes 100 round trips and location reload; physical visual and performance verification remain pending. FEATHER 1 MiB gate retained.
