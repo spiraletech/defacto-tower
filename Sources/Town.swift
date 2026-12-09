@@ -73,7 +73,7 @@ final class TownScene: SKScene {
 }
 
 final class TownController:UIViewController {
-    private let sk=SKView(), scene=TownScene();private let status=UILabel(), count=UILabel(), speaker=UILabel(), dialogue=UILabel(), portrait=UIImageView(), panel=UIStackView(), next=UIButton(type:.system), close=UIButton(type:.system)
+    private let sk=SKView(), scene=TownScene();private let status=UILabel(), count=UILabel(), speaker=UILabel(), dialogue=UILabel(), portrait=UIImageView(), panel=UIStackView(), nextButton=UIButton(type:.system), close=UIButton(type:.system)
     private var selected:Int?, line=0
     private func label(_ text:String,_ size:CGFloat,_ bold:Bool=false)->UILabel {let l=UILabel();l.text=text;l.font=serif(size,bold:bold);l.textColor=cream;l.numberOfLines=0;return l}
     private func button(_ name:String,_ action:Selector)->UIButton {let b=UIButton(type:.system);b.setTitle(name,for:.normal);b.titleLabel?.font=serif(15,bold:true);b.tintColor=cream;b.backgroundColor=forest;b.layer.borderWidth=1;b.layer.borderColor=gold.cgColor;b.layer.cornerRadius=6;b.contentEdgeInsets=UIEdgeInsets(top:11,left:11,bottom:11,right:11);b.addTarget(self,action:action,for:.touchUpInside);return b}
@@ -90,16 +90,16 @@ final class TownController:UIViewController {
         portrait.contentMode = .scaleAspectFit;portrait.layer.magnificationFilter = .nearest;portrait.translatesAutoresizingMaskIntoConstraints=false;portrait.widthAnchor.constraint(equalToConstant:76).isActive=true;portrait.heightAnchor.constraint(equalToConstant:100).isActive=true
         speaker.font=serif(16,bold:true);speaker.textColor=cream;speaker.numberOfLines=0;dialogue.font=serif(16);dialogue.textColor=cream;dialogue.numberOfLines=0
         let words=UIStackView(arrangedSubviews:[speaker,dialogue]);words.axis = .vertical;words.spacing=9;words.setContentCompressionResistancePriority(.required,for:.vertical)
-        next.setTitle("Next",for:.normal);close.setTitle("Close",for:.normal)
-        for (b,a) in [(next,#selector(advance)),(close,#selector(dismissDialogue))] {b.tintColor=cream;b.titleLabel?.font=serif(15,bold:true);b.backgroundColor=charcoal;b.layer.cornerRadius=5;b.contentEdgeInsets=UIEdgeInsets(top:10,left:16,bottom:10,right:16);b.addTarget(self,action:a,for:.touchUpInside)}
-        let actions=row([close,next]);actions.distribution = .fillEqually
+        nextButton.setTitle("Next",for:.normal);close.setTitle("Close",for:.normal)
+        for (b,a) in [(nextButton,#selector(advance)),(close,#selector(dismissDialogue))] {b.tintColor=cream;b.titleLabel?.font=serif(15,bold:true);b.backgroundColor=charcoal;b.layer.cornerRadius=5;b.contentEdgeInsets=UIEdgeInsets(top:10,left:16,bottom:10,right:16);b.addTarget(self,action:a,for:.touchUpInside)}
+        let actions=row([close,nextButton]);actions.distribution = .fillEqually
         panel.axis = .vertical;panel.spacing=12;panel.addArrangedSubview(row([portrait,words]));panel.addArrangedSubview(actions);panel.backgroundColor=forest;panel.layer.borderWidth=3;panel.layer.borderColor=gold.cgColor;panel.layer.cornerRadius=9;panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:12,left:12,bottom:12,right:12);panel.translatesAutoresizingMaskIntoConstraints=false;panel.isHidden=true;view.addSubview(panel)
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:info.leadingAnchor),panel.trailingAnchor.constraint(equalTo:info.trailingAnchor),panel.bottomAnchor.constraint(equalTo:info.bottomAnchor)])
         scene.scaleMode = .resizeFill;scene.onStatus={[weak self] in self?.status.text=$0};scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene);refreshCount()
     }
     private func refreshCount(){count.text="LOCAL ARCHIVE · \(UserDefaults.standard.integer(forKey:"oil.visits")) conversations"}
-    private func show(_ id:Int){selected=id;line=0;portrait.image=UIImage(named:residents[id].asset);speaker.text="\(residents[id].name) · \(residents[id].role)";dialogue.text=residents[id].lines[line];next.setTitle("Next",for:.normal);panel.isHidden=false;let d=UserDefaults.standard;d.set(d.integer(forKey:"oil.visits")+1,forKey:"oil.visits");refreshCount();UISelectionFeedbackGenerator().selectionChanged()}
-    @objc private func advance(){guard let id=selected else{return};line+=1;if line>=residents[id].lines.count{dismissDialogue();return};dialogue.text=residents[id].lines[line];next.setTitle(line==residents[id].lines.count-1 ? "Done" : "Next",for:.normal)}
+    private func show(_ id:Int){selected=id;line=0;portrait.image=UIImage(named:residents[id].asset);speaker.text="\(residents[id].name) · \(residents[id].role)";dialogue.text=residents[id].lines[line];nextButton.setTitle("Next",for:.normal);panel.isHidden=false;let d=UserDefaults.standard;d.set(d.integer(forKey:"oil.visits")+1,forKey:"oil.visits");refreshCount();UISelectionFeedbackGenerator().selectionChanged()}
+    @objc private func advance(){guard let id=selected else{return};line+=1;if line>=residents[id].lines.count{dismissDialogue();return};dialogue.text=residents[id].lines[line];nextButton.setTitle(line==residents[id].lines.count-1 ? "Done" : "Next",for:.normal)}
     @objc private func dismissDialogue(){panel.isHidden=true;selected=nil;scene.closeDialogue()}
     @objc private func center(){scene.center()}
     @objc private func op(){dismissDialogue();scene.approach(0)}
