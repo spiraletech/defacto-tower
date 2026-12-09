@@ -11,7 +11,7 @@ cp Assets/*.png Assets/scenery.json "$APP/"
 sips -z 120 120 Assets/AppIcon.png --out "$APP/Icon60@2x.png" >/dev/null
 sips -z 180 180 Assets/AppIcon.png --out "$APP/Icon60@3x.png" >/dev/null
 file "$APP/DefactoTown"
-lipo -verify_arch arm64 "$APP/DefactoTown"
+xcrun lipo "$APP/DefactoTown" -verify_arch arm64
 plutil -lint "$APP/Info.plist"
 xcrun vtool -show-build "$APP/DefactoTown"
 (cd build && rm -f DEFACTO_OIL_R01_unsigned.ipa && zip -qr DEFACTO_OIL_R01_unsigned.ipa Payload)
