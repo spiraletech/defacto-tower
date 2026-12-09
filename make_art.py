@@ -176,6 +176,9 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
   px,py=plane(mid,e,157)
   d.polygon([(px,py-10),(px+2,py-2),(px+8,py),(px+2,py+2),(px,py+10),(px-2,py+2),(px-8,py),(px-2,py-2)],fill='#f3c277')
  else:
+  # Preserve the original random stream so all later scenery is unchanged.
+  original=im.copy()
+  previous_random=random.getstate()
   # Stand is open to the street: no merchandise behind a building window.
   # Paint over the generic facade with a recessed-looking dark shop backing.
   front(a+.06,b-.06,2,124,'44322b',5)
@@ -205,8 +208,6 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
     front(l+.015,r-.015,z+8,7,'e7cfab',2)
     front(l+.02,r-.02,z+2,2,'61777a',1)
    front(mid+.17,b-.08,z-4,3,'b28c60')
-  # YUM! vintage cinema-style advertisement on the adjacent wall.
-  # Render as an actual separate poster, shear it into the isometric wall plane.
   poster=Image.new('RGBA',(70,100),'#552b2b');q=ImageDraw.Draw(poster)
   q.rectangle((1,1,68,98),outline='#d5a568',width=2)
   for k in range(12):
@@ -233,6 +234,54 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    im.alpha_composite(col,(round(px),round(py)))
   px,py=plane(b,(py0+py1)/2,110)
   d.line((px-13,py+6,px+13,py-6),fill='#ffce83',width=3)
+  after_legacy=random.getstate()
+  im=original;d=ImageDraw.Draw(im);random.setstate(previous_random)
+  # Front (screen-left) is the advertisement. Side (screen-right) is the shop.
+  front(a+.06,b-.06,2,124,'44322b',5)
+  front(a+.12,b-.12,8,111,'322c2b',4)
+  flank(c+.06,e-.06,2,124,'44322b',5)
+  flank(c+.12,e-.12,6,102,'302a29',4)
+  # Poster is attached to the LEFT face, correctly sheared along increasing x.
+  lo,hi=a+.18,b-.18
+  for j in range(poster.width):
+   xx=lo+(hi-lo)*j/(poster.width-1)
+   px,py=plane(xx,e,112)
+   col=poster.crop((j,0,j+1,100)).resize((2,100),Image.Resampling.NEAREST)
+   im.alpha_composite(col,(round(px),round(py)))
+  px,py=plane(mid,e,118)
+  line(im,plane(mid-.30,e,118),plane(mid+.30,e,118),'#ffce83',3)
+  # A projecting awning on the RIGHT face only.
+  for j in range(8):
+   l=c+(e-c)*j/8;r=c+(e-c)*(j+1)/8
+   face([plane(b,l,126),plane(b,r,126),plane(b+.18,r,118),plane(b+.18,l,118)],'ad5238' if j%2 else 'e8bb82',3)
+  flank(c+.13,e-.13,109,3,'f5bb6d')
+  # Open, projecting shelves; upper chips and lower chilled sodas.
+  bags=['c24c31','d68a36','e1b34e','4e8992','bc6039','d1a43c','db7936','668d9d']
+  def rack(l,r,z,h,col,g=4):
+   face([plane(b+.10,l,z),plane(b+.10,r,z),plane(b+.10,r,z+h),plane(b+.10,l,z+h)],col,g)
+  for row,z in enumerate([62,88]):
+   for j in range(4):
+    l=c+.22+j*.40;r=l+.28
+    rack(l,r,z,17,bags[row*4+j],3)
+    rack(l+.025,r-.025,z+2,2,'efd49a',2)
+    rack(l+.055,r-.055,z+7,5,'f1d59b',2)
+   face([plane(b,c+.13,z-3),plane(b,e-.13,z-3),plane(b+.13,e-.13,z-3),plane(b+.13,c+.13,z-3)],'c09060',4)
+   rack(c+.13,e-.13,z-5,3,'91633d')
+  for row,z in enumerate([10,34]):
+   for j,col in enumerate(['4e9da5','b84b38','8aab75','c16e36']):
+    l=c+.24+j*.40;r=l+.20
+    rack(l,r,z,16,col,3)
+    rack(l+.04,r-.04,z+16,2,'d8c9ac',1)
+    rack(l+.02,r-.02,z+6,5,'e7cfab',2)
+   face([plane(b,c+.13,z-2),plane(b,e-.13,z-2),plane(b+.13,e-.13,z-2),plane(b+.13,c+.13,z-2)],'b28c60',3)
+  rack(c+.12,e-.12,2,5,'765239')
+  # Screen coordinates, not ambiguous world directions.
+  poster_x=plane(mid,e,112)[0]
+  rack_x=plane(b+.10,(c+e)/2,70)[0]
+  assert poster_x < rack_x, (poster_x,rack_x)
+  assert c+.22+3*.40+.28 < e
+  random.setstate(after_legacy)
+  print('PASS: YUM poster screen-left, open chips/soda rack screen-right')
  # Small ivy clusters are part of the building sprite, not new colliders.
  if name!='kiosk':
   for j in range(25):

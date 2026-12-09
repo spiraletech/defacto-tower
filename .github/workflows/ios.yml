@@ -30,6 +30,6 @@ jobs:
         run: bash build_ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: DEFACTO_DEV_R03_iPhone
-          path: build/DEFACTO_DEV_R03_unsigned.ipa
+          name: DEFACTO_DEV_R03.1_iPhone
+          path: build/DEFACTO_DEV_R03.1_unsigned.ipa
           if-no-files-found: error
