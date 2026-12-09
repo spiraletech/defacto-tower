@@ -1,5 +1,5 @@
 from PIL import Image,ImageDraw,ImageFont
-import random,math,json,os
+import random,math,json,os,re
 from pathlib import Path
 random.seed(2077); A=Path(__file__).parent/'Assets'; A.mkdir(exist_ok=True)
 W,H=1100,840; O=(550,275)
@@ -47,10 +47,11 @@ assert DOOR_HALF_WIDTH*2*44 >= 64
 entrances=[]
 def save_obj(im,name,x,y):
  bb=im.getbbox();im.crop(bb).save(A/(name+'.png')); cx=(bb[0]+bb[2])/2;cy=(bb[1]+bb[3])/2; manifest.append(dict(name=name,x=cx-O[0],y=O[1]-cy,depth=x+y));layers.append((x+y,im))
-def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
+def building(name,x0,x1,y0,y1,height,wall,side,roof,sign,depth=1.0):
  im=Image.new('RGBA',(W,H)); d=ImageDraw.Draw(im)
  a,b,c,e=x0-.48,x1+.48,y0-.48,y1+.48
- def plane(x,y,z=0):return iso(x,y,z)
+ def plane(x,y,z=0):return iso(x,y if depth==1.0 else e+(y-e)*depth,z)
+ side_rows=range(y0,y1+1) if depth==1.0 or name=='kiosk' else [(c+e)/2]
  def face(pts,col,g=7):paint(im,pts,col,g)
  def front(l,r,z,h,col,g=6):face([plane(l,e,z),plane(r,e,z),plane(r,e,z+h),plane(l,e,z+h)],col,g)
  def flank(l,r,z,h,col,g=6):face([plane(b,l,z),plane(b,r,z),plane(b,r,z+h),plane(b,l,z+h)],col,g)
@@ -75,7 +76,7 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    line(im,plane(x,e,39),plane(x,e,96),'#c9b089',2)
    line(im,plane(x-.25,e,68),plane(x+.25,e,68),'#c9b089',1)
    front(x-.36,x+.36,32,3,'dec49a')
- for y in range(y0,y1+1):
+ for y in side_rows:
   flank(y-.30,y+.30,35,65,'544b43')
   flank(y-.23,y+.23,39,57,'4c3d35')
   flank(y-.19,y+.19,41,13,'d28b48')
@@ -92,7 +93,7 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    line(im,plane(x,e,z+3),plane(x,e,z+20),'#c9b089',2)
    line(im,plane(x-.25,e,z+11),plane(x+.25,e,z+11),'#c9b089',1)
    front(x-.37,x+.37,z-2,3,'dec49a')
-  for y in range(y0,y1+1):
+  for y in side_rows:
    flank(y-.28,y+.28,z,23,'544b43')
    flank(y-.21,y+.21,z+3,17,'3e3a37')
    flank(y-.18,y+.18,z+4,5,'bb783f')
@@ -100,7 +101,7 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    flank(y-.32,y+.32,z-2,3,'b19a7c')
  # Each building has a distinctive silhouette and street-level identity.
  if name=='forge':
-  rise=32; ridge=(c+e)/2
+  rise=32 if depth==1.0 else 23; ridge=(c+e)/2
   face([plane(a,c,height),plane(b,c,height),plane(b,ridge,height+rise),plane(a,ridge,height+rise)],'745043',9)
   face([plane(a,ridge,height+rise),plane(b,ridge,height+rise),plane(b,e,height),plane(a,e,height)],'a25c40',10)
   face([plane(b,c,height),plane(b,e,height),plane(b,ridge,height+rise)],'8e6a50',7)
@@ -126,13 +127,13 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
   face([plane(r,u,height),plane(r,v,height),plane(r,v,height+19),plane(r,u,height+19)],'9e9173')
   for x in [mid-.52,mid,mid+.52]:
    face([plane(x-.15,v,height+3),plane(x+.15,v,height+3),plane(x+.15,v,height+15),plane(x-.15,v,height+15)],'c98849')
-  peak=plane(mid,(u+v)/2,height+39)
+  peak=plane(mid,(u+v)/2,height+(39 if depth==1.0 else 31))
   face([plane(l,u,height+19),plane(r,u,height+19),peak],'4d6763')
   face([plane(r,u,height+19),plane(r,v,height+19),peak],'3d5855')
   face([plane(r,v,height+19),plane(l,v,height+19),peak],'668c79')
   px,py=peak;d.line((px,py,px,py-10),fill='#dcc08b',width=2)
  else:
-  ridge=(c+e)/2;rise=20
+  ridge=(c+e)/2;rise=20 if depth==1.0 else 15
   face([plane(a,c,height),plane(b,c,height),plane(b,ridge,height+rise),plane(a,ridge,height+rise)],'735145')
   face([plane(a,ridge,height+rise),plane(b,ridge,height+rise),plane(b,e,height),plane(a,e,height)],'b57b53')
   face([plane(b,c,height),plane(b,e,height),plane(b,ridge,height+rise)],'987150')
@@ -290,9 +291,36 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign):
    cc=['#743a2c','#a74e32','#c46c39','#935136'][j%4]
    d.polygon([(px-4,py),(px,py-4),(px+5,py-1),(px+1,py+4)],fill=cc)
  save_obj(im,name,mid,e)
-building('forge',1,4,1,3,174,'ba9872','90735c','6b4c3d','ETHERTECH')
-building('archive',7,10,1,3,204,'c3b08c','91806a','53625b','SAFEHOUSE')
-building('kiosk',1,2,9,10,156,'b48a65','9a7359','6b543c','')
+# One geometry contract feeds both this renderer and the C++ collision grid.
+layout={}
+for row in (Path(__file__).parent/'Sources'/'WorldLayout.def').read_text().splitlines():
+ if row.startswith('//') or not row.strip():continue
+ m=re.fullmatch(r'LAYOUT\((\w+),(\d+),(\d+),(\d+),(\d+),(\d+)\)',row)
+ assert m,row
+ name=m[1]; assert name not in layout
+ layout[name]=tuple(map(int,m.groups()[1:]))
+assert set(layout)=={'forge','archive','kiosk'}
+def cartridge_building(name,height,wall,side,roof,sign):
+ x0,x1,y0,y1,pct=layout[name]
+ assert 0<pct<=100
+ # Preserve the R03.1 random stream for all non-building sprites.
+ before=random.getstate()
+ building(name,x0,x1,y0,y1,height,wall,side,roof,sign)
+ after=random.getstate()
+ manifest.pop();layers.pop()
+ if name!='kiosk':entrances.pop()
+ random.setstate(before)
+ building(name,x0,x1,y0,y1,height,wall,side,roof,sign,pct/100)
+ random.setstate(after)
+ # Tile centres must agree with the fixed-point collision test.
+ for y in range(12):
+  visual=(y1+.48-(y1-y0+.96)*pct/100)<=y<=y1+.48
+  grid=y<=y1 and (y1*100+48-y*100)*100 <= ((y1-y0)*100+96)*pct
+  assert visual==grid,(name,y)
+ print(f'PASS: {name} depth {pct}% with front anchor and matching tile centres')
+cartridge_building('forge',174,'ba9872','90735c','6b4c3d','ETHERTECH')
+cartridge_building('archive',204,'c3b08c','91806a','53625b','SAFEHOUSE')
+cartridge_building('kiosk',156,'b48a65','9a7359','6b543c','')
 def tree(name,x,y):
  im=Image.new('RGBA',(W,H));px,py=iso(x,y);d=ImageDraw.Draw(im);d.ellipse((px-24,py-9,px+25,py+9),fill=(35,27,21,100));d.polygon([(px-5,py),(px+5,py),(px+3,py-66),(px-3,py-65)],fill='#62402a')
  for _ in range(480):

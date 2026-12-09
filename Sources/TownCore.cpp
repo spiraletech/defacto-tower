@@ -12,7 +12,14 @@ constexpr std::array<std::array<Point,4>,3> patrol{{{{{3,4},{4,4},{4,5},{3,5}}},
 std::array<int,3> phase{};
 int dist(Point a,Point b){return std::abs(a.x-b.x)+std::abs(a.y-b.y);}
 bool in(int x,int y,int a,int b,int c,int d){return x>=a&&x<=b&&y>=c&&y<=d;}
-bool valid(Point p){int x=p.x,y=p.y; return x>=0&&x<N&&y>=0&&y<N&&!in(x,y,1,4,1,3)&&!in(x,y,7,10,1,3)&&!in(x,y,1,2,9,10)&&!in(x,y,10,10,10,10)&&!(x==0&&y==4)&&!(x==11&&y==8)&&!(x==5&&y==10);}
+struct Footprint {int x0,x1,y0,y1,depth;};
+constexpr Footprint buildings[]={
+#define LAYOUT(name,x0,x1,y0,y1,depth) {x0,x1,y0,y1,depth},
+#include "WorldLayout.def"
+#undef LAYOUT
+};
+bool building_blocked(int x,int y){for(const auto& b:buildings){if(x>=b.x0&&x<=b.x1&&y<=b.y1&&(b.y1*100+48-y*100)*100<=((b.y1-b.y0)*100+96)*b.depth)return true;}return false;}
+bool valid(Point p){int x=p.x,y=p.y; return x>=0&&x<N&&y>=0&&y<N&&!building_blocked(x,y)&&!in(x,y,10,10,10,10)&&!(x==0&&y==4)&&!(x==11&&y==8)&&!(x==5&&y==10);}
 Point npc(int id){return patrol[id][phase[id]];}
 bool free(Point p){if(!valid(p))return false;for(int i=0;i<3;i++)if(npc(i)==p)return false;return true;}
 int index(Point p){return p.y*N+p.x;}

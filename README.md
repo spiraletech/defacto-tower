@@ -10,3 +10,6 @@ Experimental branch from verified OIL WORLD R01.2; same bundle identifier to sup
 
 ## DEV MODEL R03 — approved world blueprint
 EtherTech and SafeHouse signs; street-facing chip rack and soda display, YUM! mock cinema poster. No persistent in-world HUD. Tap tiles to walk and residents to talk; hold the world for 0.8 seconds to return to title and access the local archive. Existing memory format and C++ tile geometry unchanged. Snack stand and buildings are decorative, not yet enterable or transactional. Procedural sprites approximate the approved reference; no external AI integration.
+
+## myetechxo — GENESIS R01 / CARTRIDGE
+Development candidate from R03.1. Shared footprint definition in Sources/WorldLayout.def: headquarters 67% original depth, kiosk 78% (retains both occupied tile centres). Front anchor, door scale, YUM orientation, local save key and bundle identifier preserved. Original random stream retained for unrelated sprites. Native IPA size gate: 1 MiB for this visual-only milestone. No new furniture, rooms, chat, networking or live intelligence in this candidate. Physical frame-time, memory and visual checks remain required. Future open-ended NPC chat, read-only repository context and authenticated internet access remain separate milestones.
