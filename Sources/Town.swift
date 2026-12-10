@@ -77,7 +77,9 @@ final class TownScene: SKScene {
         let arrow=SKLabelNode(fontNamed:"Menlo-Bold");arrow.text="↓";arrow.fontColor=cream;arrow.fontSize=22;arrow.verticalAlignmentMode = .center;arrow.position=roomPoint(2,5.83);arrow.zPosition = -79;world.addChild(arrow)
     }
     private func doorHit(_ point:CGPoint)->Int?{
-        for (id,x) in [(1,2.5),(2,8.5)] {
+        // Same scaled floorplan coordinate as the generated shell: 5/12 across.
+        for (id,left) in [(1,0.52),(2,6.52)] {
+            let x=left+2.96*2.5/6.0
             let base=roomPoint(CGFloat(x),3.48)
             let dx=point.x-base.x, dy=point.y-(base.y-dx*0.5)
             if abs(dx)<=40 && dy >= -8 && dy<=118{return id}
@@ -195,7 +197,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · CARTRIDGE R03",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · FLOORPLAN R03.1",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)

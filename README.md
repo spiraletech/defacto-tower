@@ -19,3 +19,6 @@ Tap either headquarters entrance to approach and enter an independent, empty 6x6
 
 ## CARTRIDGE R03 — exterior-only experiment
 Original handheld RPG-inspired front-gabled EtherTech and low hipped teal SafeHouse, 55% of R03.1 depth (previously 67%), fewer windows, clean silhouettes, unchanged front anchor and 110px door clearance. Lower kiosk roof/body; approved YUM orientation preserved. Generator asserts identical occupied tile centres to THRESHOLD R02. Existing interior renderer, door hit testing, navigation APIs and save format unchanged. No furniture/chat/emotes/network changes. FEATHER 1 MiB gate retained. Art approval requires device test.
+
+## FLOORPLAN R03.1
+Exterior HQ shells are square 2.96x2.96 world units, proportional to the existing 6x6 interior. Exterior door at 5/12 across the facade corresponds to interior exit x=2; existing exterior approach tiles (2,4) and (8,4) retained. Outdoor collision changes to 3x3 HQ footprints, with side passages open. The existing room geometry, room save field, transitions and chat are unchanged. A previously saved outdoor tile that is newly blocked will fall back to the existing starting tile on load. Furniture remains absent. Physical approval pending; FEATHER 1 MiB gate retained.

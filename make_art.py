@@ -297,6 +297,10 @@ def landmark(name,x0,x1,y0,y1,depth):
  im=Image.new('RGBA',(W,H));d=ImageDraw.Draw(im)
  a,b,c,e=x0-.48,x1+.48,y0-.48,y1+.48
  c=e-(e-c)*depth;mid=(a+b)/2
+ # 6x6 room, exit at x=2 on a floor spanning -0.5..5.5.
+ door=a+(b-a)*2.5/6
+ assert abs((b-a)-(e-c))<1e-6,('non-square shell',name)
+ assert abs((door-a)/(b-a)-2.5/6)<1e-6
  forge=name=='forge'; h=150 if forge else 156
  wall='cfb087' if forge else 'c8c9ac'
  side='a88766' if forge else '8eaa98'
@@ -314,14 +318,16 @@ def landmark(name,x0,x1,y0,y1,depth):
  front(a,b,0,9,shadow);flank(c,e,0,9,shadow)
  for x in (a,b-.13):front(x,x+.13,9,h-9,'e3c99c' if forge else 'dfdcc0',2)
  front(a,b,h-9,9,edge);flank(c,e,h-9,9,shadow)
- # Two substantial facade windows, one on each side of the human-scale door.
- for x in (mid-1.37,mid+1.37):
-  front(x-.43,x+.43,32,71,edge)
-  front(x-.35,x+.35,38,59,'344b51' if forge else '344e4b',2)
-  front(x-.30,x+.30,39,18,'e6ae63',2)
-  line(im,p(x,e,38),p(x,e,97),'#dcc399',3)
-  line(im,p(x-.35,e,68),p(x+.35,e,68),'#dcc399',2)
-  front(x-.49,x+.49,28,5,'e5cca0',2)
+ # One compact facade window beside the asymmetric room-aligned doorway.
+ l=door+.94;r=b-.17
+ assert r>l
+ x=(l+r)/2
+ front(l,r,32,71,edge)
+ front(l+.05,r-.05,38,59,'344b51' if forge else '344e4b',2)
+ front(l+.08,r-.08,39,18,'e6ae63',2)
+ line(im,p(x,e,38),p(x,e,97),'#dcc399',2)
+ line(im,p(l+.05,e,68),p(r-.05,e,68),'#dcc399',2)
+ front(l-.04,r+.04,28,5,'e5cca0',2)
  # One discreet flank window, no upper-floor window repetition.
  y=(c+e)/2
  flank(y-.34,y+.34,36,66,shadow)
@@ -329,19 +335,19 @@ def landmark(name,x0,x1,y0,y1,depth):
  flank(y-.22,y+.22,43,16,'c88e52',2)
  line(im,p(b,y,42),p(b,y,96),'#c5b795',2)
  flank(y-.39,y+.39,31,4,'b7a88a')
- # Door opening, invariant with existing hit testing.
- front(mid-.88,mid+.88,0,115,edge)
- front(mid-DOOR_HALF_WIDTH,mid+DOOR_HALF_WIDTH,1,DOOR_CLEAR_HEIGHT,'3b3233')
- front(mid-.68,mid+.68,49,53,'4a5050',2)
- line(im,p(mid,e,3),p(mid,e,110),'#d3b78d',2)
- line(im,p(mid-.68,e,76),p(mid+.68,e,76),'#d3b78d',2)
- front(mid-.90,mid+.90,111,5,'e8cba1')
- front(mid-.87,mid+.87,0,3,'c7ae87')
- for x in (mid-.10,mid+.10):
+ # Door opening, aligned to the interior floorplan.
+ front(door-.88,door+.88,0,115,edge)
+ front(door-DOOR_HALF_WIDTH,door+DOOR_HALF_WIDTH,1,DOOR_CLEAR_HEIGHT,'3b3233')
+ front(door-.68,door+.68,49,53,'4a5050',2)
+ line(im,p(door,e,3),p(door,e,110),'#d3b78d',2)
+ line(im,p(door-.68,e,76),p(door+.68,e,76),'#d3b78d',2)
+ front(door-.90,door+.90,111,5,'e8cba1')
+ front(door-.87,door+.87,0,3,'c7ae87')
+ for x in (door-.10,door+.10):
   px,py=p(x,e,42);d.rectangle((px-1,py-2,px+1,py+2),fill='#f2d28e')
  # Original nameplate and small four-point insignia.
  sign='ETHERTECH' if forge else 'SAFEHOUSE'
- sx,sy=p(mid,e,129);box=d.textbbox((0,0),sign,font=font(14));tw=box[2]-box[0]
+ sx,sy=p(door,e,129);box=d.textbbox((0,0),sign,font=font(14));tw=box[2]-box[0]
  d.rounded_rectangle((sx-tw/2-7,sy-10,sx+tw/2+7,sy+10),radius=2,fill='#332e2b',outline='#c59b65',width=2)
  d.text((sx,sy),sign,anchor='mm',font=font(14),fill='#ffe0a6')
  # Roof silhouettes: front-facing gable versus low hipped archive cap.
@@ -374,7 +380,10 @@ def landmark(name,x0,x1,y0,y1,depth):
   face([p(l,v,z),p(r,v,z),p(r,v,z+10),p(l,v,z+10)],'e1c58d',2)
   face([p(r,u,z),p(r,v,z),p(r,v,z+10),p(r,u,z+10)],'9b926d',2)
   face([p(l,u,z+10),p(r,u,z+10),p(r,v,z+10),p(l,v,z+10)],'8ab3a1',2)
- assert abs(p(mid,e,1)[1]-p(mid,e,111)[1])==DOOR_CLEAR_HEIGHT
+ assert abs(p(door,e,1)[1]-p(door,e,111)[1])==DOOR_CLEAR_HEIGHT
+ assert a<=door-DOOR_HALF_WIDTH and door+DOOR_HALF_WIDTH<=b
+ assert abs(door-round(door))<=.5
+ print(f'PASS: {name} square 6x6 scaled shell, door fraction 5/12, exterior door x={door:.4f}')
  assert h>=DOOR_CLEAR_HEIGHT+32
  entrances.append((name,DOOR_CLEAR_HEIGHT,DOOR_HALF_WIDTH*2*44))
  save_obj(im,name,mid,e)
@@ -393,7 +402,7 @@ def cartridge_building(name,height,wall,side,roof,sign):
  assert 0<pct<=100
  # Preserve the R03.1 random stream for all non-building sprites.
  before=random.getstate()
- building(name,x0,x1,y0,y1,height,wall,side,roof,sign)
+ building(name,x0,x1+(name!='kiosk'),y0,y1,height,wall,side,roof,sign)
  after=random.getstate()
  manifest.pop();layers.pop()
  if name!='kiosk':entrances.pop()
@@ -406,9 +415,7 @@ def cartridge_building(name,height,wall,side,roof,sign):
   visual=(y1+.48-(y1-y0+.96)*pct/100)<=y<=y1+.48
   grid=y<=y1 and (y1*100+48-y*100)*100 <= ((y1-y0)*100+96)*pct
   assert visual==grid,(name,y)
-  oldpct=78 if name=='kiosk' else 67
-  oldgrid=y<=y1 and (y1*100+48-y*100)*100<=((y1-y0)*100+96)*oldpct
-  assert grid==oldgrid,('THRESHOLD collision changed',name,y)
+  if name!='kiosk':assert grid==(y0<=y<=y1),('square shell grid',name,y)
  print(f'PASS: {name} depth {pct}% with front anchor and matching tile centres')
 cartridge_building('forge',174,'ba9872','90735c','6b4c3d','ETHERTECH')
 cartridge_building('archive',204,'c3b08c','91806a','53625b','SAFEHOUSE')
