@@ -22,3 +22,6 @@ Original handheld RPG-inspired front-gabled EtherTech and low hipped teal SafeHo
 
 ## FLOORPLAN R03.1
 Exterior HQ shells are square 2.96x2.96 world units, proportional to the existing 6x6 interior. Exterior door at 5/12 across the facade corresponds to interior exit x=2; existing exterior approach tiles (2,4) and (8,4) retained. Outdoor collision changes to 3x3 HQ footprints, with side passages open. The existing room geometry, room save field, transitions and chat are unchanged. A previously saved outdoor tile that is newly blocked will fall back to the existing starting tile on load. Furniture remains absent. Physical approval pending; FEATHER 1 MiB gate retained.
+
+## FACADE R03.2
+Sign-only art correction: both HQ plaques follow the actual front-wall projection and are centered on their existing room-aligned doors. Mounted dark plaque, gold trim, measured text fit and clearance from wall edges, roof and door lintel. Floorplans, room renderer, collision, portal positions, YUM poster, sprites and memory remain unchanged. FEATHER 1 MiB gate retained. Physical sign readability remains to be reviewed.

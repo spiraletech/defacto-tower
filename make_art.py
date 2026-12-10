@@ -345,11 +345,6 @@ def landmark(name,x0,x1,y0,y1,depth):
  front(door-.87,door+.87,0,3,'c7ae87')
  for x in (door-.10,door+.10):
   px,py=p(x,e,42);d.rectangle((px-1,py-2,px+1,py+2),fill='#f2d28e')
- # Original nameplate and small four-point insignia.
- sign='ETHERTECH' if forge else 'SAFEHOUSE'
- sx,sy=p(door,e,129);box=d.textbbox((0,0),sign,font=font(14));tw=box[2]-box[0]
- d.rounded_rectangle((sx-tw/2-7,sy-10,sx+tw/2+7,sy+10),radius=2,fill='#332e2b',outline='#c59b65',width=2)
- d.text((sx,sy),sign,anchor='mm',font=font(14),fill='#ffe0a6')
  # Roof silhouettes: front-facing gable versus low hipped archive cap.
  if forge:
   rise=36
@@ -380,6 +375,29 @@ def landmark(name,x0,x1,y0,y1,depth):
   face([p(l,v,z),p(r,v,z),p(r,v,z+10),p(l,v,z+10)],'e1c58d',2)
   face([p(r,u,z),p(r,v,z),p(r,v,z+10),p(r,u,z+10)],'9b926d',2)
   face([p(l,u,z+10),p(r,u,z+10),p(r,v,z+10),p(l,v,z+10)],'8ab3a1',2)
+ # A mounted, perspective-correct lintel plaque, drawn after roof geometry.
+ # The full label sits on the wall plane, not across the roof or corner.
+ sign='ETHERTECH' if forge else 'SAFEHOUSE'
+ pw,ph=96,20
+ left,right=door-pw/88,door+pw/88
+ top,bottom=139,139-ph
+ assert a+.12 <= left < door < right <= b-.12,('plaque outside facade',name)
+ assert 116+2 <= bottom < top <= h-9-2,('plaque overlaps lintel/eaves',name)
+ plaque=Image.new('RGBA',(pw,ph),(0,0,0,0));pd=ImageDraw.Draw(plaque)
+ pd.rectangle((0,0,pw-1,ph-1),fill='#55412e')
+ pd.rectangle((1,1,pw-2,ph-3),fill='#342d29',outline='#d4b17a',width=1)
+ pd.line((2,2,pw-3,2),fill='#f0cc91',width=1)
+ pd.line((2,ph-2,pw-3,ph-2),fill='#846341',width=1)
+ for fs in range(14,7,-1):
+  pf=font(fs);bb=pd.textbbox((0,0),sign,font=pf)
+  if bb[2]-bb[0]<=pw-10 and bb[3]-bb[1]<=ph-7:break
+ assert bb[2]-bb[0]<=pw-10 and bb[3]-bb[1]<=ph-7
+ pd.text(((pw-(bb[2]-bb[0]))/2-bb[0],(ph-2-(bb[3]-bb[1]))/2-bb[1]),sign,font=pf,fill='#ffe2b0')
+ # x increases down-right along this facade at slope 1/2.
+ mounted=plaque.transform((pw,ph+pw//2),Image.Transform.AFFINE,(1,0,0,-.5,1,0),resample=Image.Resampling.NEAREST)
+ px,py=p(left,e,top)
+ im.alpha_composite(mounted,(round(px),round(py)))
+ print(f'PASS: {name} plaque follows facade, clear of door trim and roof; text fits at {fs}px')
  assert abs(p(door,e,1)[1]-p(door,e,111)[1])==DOOR_CLEAR_HEIGHT
  assert a<=door-DOOR_HALF_WIDTH and door+DOOR_HALF_WIDTH<=b
  assert abs(door-round(door))<=.5
