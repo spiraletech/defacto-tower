@@ -16,3 +16,6 @@ Development candidate from R03.1. Shared footprint definition in Sources/WorldLa
 
 ## THRESHOLD R02
 Tap either headquarters entrance to approach and enter an independent, empty 6x6 interior. Tap the small exit threshold to return to the matching exterior entrance. Room position is stored in an optional field compatible with R01 saves. Outdoor NPCs remain unchanged and are not simulated indoors. No furniture or new chat engine. Native regression includes 100 round trips and location reload; physical visual and performance verification remain pending. FEATHER 1 MiB gate retained.
+
+## CARTRIDGE R03 — exterior-only experiment
+Original handheld RPG-inspired front-gabled EtherTech and low hipped teal SafeHouse, 55% of R03.1 depth (previously 67%), fewer windows, clean silhouettes, unchanged front anchor and 110px door clearance. Lower kiosk roof/body; approved YUM orientation preserved. Generator asserts identical occupied tile centres to THRESHOLD R02. Existing interior renderer, door hit testing, navigation APIs and save format unchanged. No furniture/chat/emotes/network changes. FEATHER 1 MiB gate retained. Art approval requires device test.

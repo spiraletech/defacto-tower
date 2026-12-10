@@ -133,7 +133,7 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign,depth=1.0):
   face([plane(r,v,height+19),plane(l,v,height+19),peak],'668c79')
   px,py=peak;d.line((px,py,px,py-10),fill='#dcc08b',width=2)
  else:
-  ridge=(c+e)/2;rise=20 if depth==1.0 else 15
+  ridge=(c+e)/2;rise=20 if depth==1.0 else 11
   face([plane(a,c,height),plane(b,c,height),plane(b,ridge,height+rise),plane(a,ridge,height+rise)],'735145')
   face([plane(a,ridge,height+rise),plane(b,ridge,height+rise),plane(b,e,height),plane(a,e,height)],'b57b53')
   face([plane(b,c,height),plane(b,e,height),plane(b,ridge,height+rise)],'987150')
@@ -291,6 +291,94 @@ def building(name,x0,x1,y0,y1,height,wall,side,roof,sign,depth=1.0):
    cc=['#743a2c','#a74e32','#c46c39','#935136'][j%4]
    d.polygon([(px-4,py),(px,py-4),(px+5,py-1),(px+1,py+4)],fill=cc)
  save_obj(im,name,mid,e)
+# Cartridge landmarks: original front-gabled HQ and low hipped archive.
+# Keep the exact door anchor and opening dimensions used by THRESHOLD.
+def landmark(name,x0,x1,y0,y1,depth):
+ im=Image.new('RGBA',(W,H));d=ImageDraw.Draw(im)
+ a,b,c,e=x0-.48,x1+.48,y0-.48,y1+.48
+ c=e-(e-c)*depth;mid=(a+b)/2
+ forge=name=='forge'; h=150 if forge else 156
+ wall='cfb087' if forge else 'c8c9ac'
+ side='a88766' if forge else '8eaa98'
+ shadow='6c5341' if forge else '526a60'
+ edge='76533d' if forge else '4f645a'
+ roof='a95037' if forge else '407773'
+ light='d78353' if forge else '69a397'
+ dark='783c31' if forge else '2e5557'
+ def p(x,y,z=0):return iso(x,y,z)
+ def face(pts,col,g=3):paint(im,pts,col,g)
+ def front(l,r,z,hh,col,g=3):face([p(l,e,z),p(r,e,z),p(r,e,z+hh),p(l,e,z+hh)],col,g)
+ def flank(l,r,z,hh,col,g=3):face([p(b,l,z),p(b,r,z),p(b,r,z+hh),p(b,l,z+hh)],col,g)
+ # Large areas of clean pixel color, with broad trim rather than tiny brick noise.
+ front(a,b,0,h,wall);flank(c,e,0,h,side)
+ front(a,b,0,9,shadow);flank(c,e,0,9,shadow)
+ for x in (a,b-.13):front(x,x+.13,9,h-9,'e3c99c' if forge else 'dfdcc0',2)
+ front(a,b,h-9,9,edge);flank(c,e,h-9,9,shadow)
+ # Two substantial facade windows, one on each side of the human-scale door.
+ for x in (mid-1.37,mid+1.37):
+  front(x-.43,x+.43,32,71,edge)
+  front(x-.35,x+.35,38,59,'344b51' if forge else '344e4b',2)
+  front(x-.30,x+.30,39,18,'e6ae63',2)
+  line(im,p(x,e,38),p(x,e,97),'#dcc399',3)
+  line(im,p(x-.35,e,68),p(x+.35,e,68),'#dcc399',2)
+  front(x-.49,x+.49,28,5,'e5cca0',2)
+ # One discreet flank window, no upper-floor window repetition.
+ y=(c+e)/2
+ flank(y-.34,y+.34,36,66,shadow)
+ flank(y-.26,y+.26,42,54,'384c48',2)
+ flank(y-.22,y+.22,43,16,'c88e52',2)
+ line(im,p(b,y,42),p(b,y,96),'#c5b795',2)
+ flank(y-.39,y+.39,31,4,'b7a88a')
+ # Door opening, invariant with existing hit testing.
+ front(mid-.88,mid+.88,0,115,edge)
+ front(mid-DOOR_HALF_WIDTH,mid+DOOR_HALF_WIDTH,1,DOOR_CLEAR_HEIGHT,'3b3233')
+ front(mid-.68,mid+.68,49,53,'4a5050',2)
+ line(im,p(mid,e,3),p(mid,e,110),'#d3b78d',2)
+ line(im,p(mid-.68,e,76),p(mid+.68,e,76),'#d3b78d',2)
+ front(mid-.90,mid+.90,111,5,'e8cba1')
+ front(mid-.87,mid+.87,0,3,'c7ae87')
+ for x in (mid-.10,mid+.10):
+  px,py=p(x,e,42);d.rectangle((px-1,py-2,px+1,py+2),fill='#f2d28e')
+ # Original nameplate and small four-point insignia.
+ sign='ETHERTECH' if forge else 'SAFEHOUSE'
+ sx,sy=p(mid,e,129);box=d.textbbox((0,0),sign,font=font(14));tw=box[2]-box[0]
+ d.rounded_rectangle((sx-tw/2-7,sy-10,sx+tw/2+7,sy+10),radius=2,fill='#332e2b',outline='#c59b65',width=2)
+ d.text((sx,sy),sign,anchor='mm',font=font(14),fill='#ffe0a6')
+ # Roof silhouettes: front-facing gable versus low hipped archive cap.
+ if forge:
+  rise=36
+  face([p(a,c,h),p(mid,c,h+rise),p(mid,e,h+rise),p(a,e,h)],light,3)
+  face([p(mid,c,h+rise),p(b,c,h),p(b,e,h),p(mid,e,h+rise)],roof,4)
+  face([p(a,e,h),p(mid,e,h+rise),p(b,e,h)],wall,2)
+  line(im,p(a,e,h),p(mid,e,h+rise),'#713c31',7)
+  line(im,p(mid,e,h+rise),p(b,e,h),'#713c31',7)
+  line(im,p(a,e,h+2),p(mid,e,h+rise+2),'#e3a469',3)
+  line(im,p(mid,e,h+rise+2),p(b,e,h+2),'#e3a469',3)
+  for t in (.25,.5,.75):
+   x=mid+(b-mid)*t;z=h+rise*(1-t)
+   line(im,p(x,c,z),p(x,e,z),'#8b4938',2)
+  # A single gable emblem gives the HQ a recognizable cartridge silhouette.
+  px,py=p(mid,e,h+15)
+  d.polygon([(px,py-8),(px+2,py-2),(px+7,py),(px+2,py+2),(px,py+8),(px-2,py+2),(px-7,py),(px-2,py-2)],fill='#c58d47')
+ else:
+  rise=23;u,v=c+.29,e-.29;l,r=a+.64,b-.64
+  face([p(a,c,h),p(b,c,h),p(r,u,h+rise),p(l,u,h+rise)],dark)
+  face([p(b,c,h),p(b,e,h),p(r,v,h+rise),p(r,u,h+rise)],roof)
+  face([p(a,e,h),p(b,e,h),p(r,v,h+rise),p(l,v,h+rise)],light)
+  face([p(a,c,h),p(a,e,h),p(l,v,h+rise),p(l,u,h+rise)],roof)
+  face([p(l,u,h+rise),p(r,u,h+rise),p(r,v,h+rise),p(l,v,h+rise)],'568783',3)
+  line(im,p(a,e,h),p(b,e,h),'#344f4c',5)
+  line(im,p(b,e,h),p(b,c,h),'#344f4c',5)
+  # Low, simple central skylight rather than a second-storey tower.
+  l,r=mid-.48,mid+.48;u,v=(c+e)/2-.22,(c+e)/2+.22;z=h+rise
+  face([p(l,v,z),p(r,v,z),p(r,v,z+10),p(l,v,z+10)],'e1c58d',2)
+  face([p(r,u,z),p(r,v,z),p(r,v,z+10),p(r,u,z+10)],'9b926d',2)
+  face([p(l,u,z+10),p(r,u,z+10),p(r,v,z+10),p(l,v,z+10)],'8ab3a1',2)
+ assert abs(p(mid,e,1)[1]-p(mid,e,111)[1])==DOOR_CLEAR_HEIGHT
+ assert h>=DOOR_CLEAR_HEIGHT+32
+ entrances.append((name,DOOR_CLEAR_HEIGHT,DOOR_HALF_WIDTH*2*44))
+ save_obj(im,name,mid,e)
+
 # One geometry contract feeds both this renderer and the C++ collision grid.
 layout={}
 for row in (Path(__file__).parent/'Sources'/'WorldLayout.def').read_text().splitlines():
@@ -310,13 +398,17 @@ def cartridge_building(name,height,wall,side,roof,sign):
  manifest.pop();layers.pop()
  if name!='kiosk':entrances.pop()
  random.setstate(before)
- building(name,x0,x1,y0,y1,height,wall,side,roof,sign,pct/100)
+ if name=='kiosk':building(name,x0,x1,y0,y1,144,wall,side,roof,sign,pct/100)
+ else:landmark(name,x0,x1,y0,y1,pct/100)
  random.setstate(after)
  # Tile centres must agree with the fixed-point collision test.
  for y in range(12):
   visual=(y1+.48-(y1-y0+.96)*pct/100)<=y<=y1+.48
   grid=y<=y1 and (y1*100+48-y*100)*100 <= ((y1-y0)*100+96)*pct
   assert visual==grid,(name,y)
+  oldpct=78 if name=='kiosk' else 67
+  oldgrid=y<=y1 and (y1*100+48-y*100)*100<=((y1-y0)*100+96)*oldpct
+  assert grid==oldgrid,('THRESHOLD collision changed',name,y)
  print(f'PASS: {name} depth {pct}% with front anchor and matching tile centres')
 cartridge_building('forge',174,'ba9872','90735c','6b4c3d','ETHERTECH')
 cartridge_building('archive',204,'c3b08c','91806a','53625b','SAFEHOUSE')
