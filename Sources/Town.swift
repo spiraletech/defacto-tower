@@ -170,7 +170,7 @@ final class TownScene: SKScene {
 final class TownController:UIViewController,UITextFieldDelegate {
     private let sk=SKView(),scene=TownScene()
     private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
-    private let lexicon=GuffLexicon(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private let synapse=GuffSynapse(),link=GuffLinkSettings.shared,chat=GuffChatStore()
     private var useRemote=false // explicit per-session selection; default is local
     private var selected:Int?,transientTurn:GuffTurn?,requestTask:Task<Void,Never>?
     private var fullBottom:NSLayoutConstraint!,chatBottom:NSLayoutConstraint!
@@ -208,7 +208,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         scene.scaleMode = .resizeFill;scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene)
     }
     private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
-    private var mode:String{useRemote && link.config != nil ? "MODEL LINK · Configured" : "GUFF LEXICON · Local"}
+    private var mode:String{useRemote && link.config != nil ? "MODEL LINK · Configured" : "GUFF SYNAPSE · Local"}
     private func refreshHistory(){
         guard let id=selected else{return}
         var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
@@ -233,9 +233,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
     @objc private func configureEngine(){
         guard requestTask==nil else{return}
         input.resignFirstResponder()
-        let dialog=UIAlertController(title:"GUFF engine",message:"LEXICON generates bounded, rule-based text on this device. No API, key or server is required. Optional external model mode is separate and may have provider costs.",preferredStyle:.alert)
-        dialog.addAction(UIAlertAction(title:"LEXICON · Local",style:.default){[weak self] _ in
-            self?.useRemote=false;self?.status.text="GUFF LEXICON · Local"
+        let dialog=UIAlertController(title:"GUFF engine",message:"SYNAPSE ranks local topics, retrieves relevant notes and composes bounded text on this device. No API, key or server is required. Optional external model mode is separate and may have provider costs.",preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:"SYNAPSE · Local",style:.default){[weak self] _ in
+            self?.useRemote=false;self?.status.text="GUFF SYNAPSE · Local"
         })
         dialog.addAction(UIAlertAction(title:"Configure optional model",style:.default){[weak self] _ in self?.configureLink()})
         dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
@@ -249,7 +249,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         dialog.addTextField{field in field.placeholder="Model identifier";field.text=self.link.config?.model;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addTextField{field in field.placeholder="Bearer token (optional; re-enter)";field.isSecureTextEntry=true;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
-        dialog.addAction(UIAlertAction(title:"Use local LEXICON",style:.default){[weak self] _ in
+        dialog.addAction(UIAlertAction(title:"Use local SYNAPSE",style:.default){[weak self] _ in
             guard let self=self else{return}
             do{try self.link.disable();self.useRemote=false;self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
         })
@@ -274,7 +274,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard !text.isEmpty else{return}
         guard text.utf8.count<=2048 else{status.text="Message exceeds 2,048 bytes.";return}
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
-        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(8)).map{$0.text},recent:Array(chat.history(world:world).suffix(12)))
+        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world))
         input.text="";scene.speech(nil,text)
         if useRemote,let config=link.config {
             let token:String
@@ -295,9 +295,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 }
             }
         }else{
-            let result=lexicon.generate(resident:name,message:text,context:ctx)
-            complete(id,world,text,result.text,GuffLexicon.label)
-            status.text = (status.text ?? GuffLexicon.label) + " · \(result.units) local units"
+            let result=synapse.generate(resident:name,message:text,context:ctx)
+            complete(id,world,text,result.text,GuffSynapse.label)
+            status.text = (status.text ?? GuffSynapse.label) + " · \(result.units) units · \(result.evidence.count) topics"
         }
     }
     func textFieldShouldReturn(_ textField:UITextField)->Bool{sendMessage();return false}
@@ -337,7 +337,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · LEXICON R06.1",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · SYNAPSE R07",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -346,7 +346,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nLocal LEXICON · Optional model connection",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nLocal SYNAPSE · Optional model connection",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

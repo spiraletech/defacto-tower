@@ -38,13 +38,17 @@ jobs:
         run: |
           swiftc -O Sources/GuffChat.swift Sources/GuffLexicon.swift Tests/LexiconTests.swift -o /tmp/lexicon-test
           /tmp/lexicon-test
+      - name: Verify SYNAPSE retrieval and composition
+        run: |
+          swiftc -O Sources/GuffChat.swift Sources/GuffLexicon.swift Sources/GuffSynapse.swift Tests/SynapseTests.swift -o /tmp/synapse-test
+          /tmp/synapse-test
       - name: Compile native ARM64 and package IPA
         run: bash build_ios.sh
       - name: FEATHER package gate
         run: |
-          python -c "from pathlib import Path; p=Path('build/MYETECHXO_LEXICON_R06.1_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
+          python -c "from pathlib import Path; p=Path('build/MYETECHXO_SYNAPSE_R07_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
       - uses: actions/upload-artifact@v4
         with:
-          name: MYETECHXO_LEXICON_R06.1_iPhone
-          path: build/MYETECHXO_LEXICON_R06.1_unsigned.ipa
+          name: MYETECHXO_SYNAPSE_R07_iPhone
+          path: build/MYETECHXO_SYNAPSE_R07_unsigned.ipa
           if-no-files-found: error

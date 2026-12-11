@@ -43,6 +43,13 @@ struct GuffLexicon {
         Rule(name:"greeting",words:["hi","hey","hello","yo","yoo","yooo","sup","hiya","heyy"],phrases:["good morning","good evening","whats up"])
     ]
     private static let followups:Set<String>=["continue","more","why","why?","go on","elaborate","keep going"]
+    func rankedTopics(_ text:String)->[(name:String,score:Int)] {
+        let normalized=text.lowercased()
+        let words=LexiconUnits.words(normalized)
+        return Self.rules.enumerated().map { index,rule in
+            (index,rule.name,words.intersection(rule.words).count*2 + rule.phrases.filter{normalized.contains($0)}.count*3)
+        }.sorted { a,b in a.2 == b.2 ? a.0 < b.0 : a.2 > b.2 }.map { (name:$0.1,score:$0.2) }
+    }
     private func classify(_ text:String)->(String,Int) {
         let normalized=text.lowercased()
         let words=LexiconUnits.words(normalized)
@@ -67,13 +74,14 @@ struct GuffLexicon {
         }
         return kept.joined(separator:" ")
     }
-    func generate(resident:String,message:String,context:GuffContext)->LexiconResult{
+    func generate(resident:String,message:String,context:GuffContext,forcedTopic:String?=nil,variant:Int=0)->LexiconResult{
         let clean=message.trimmingCharacters(in:.whitespacesAndNewlines)
         let recent=context.recent.filter{$0.resident==resident}.suffix(12)
         let follow=Self.followups.contains(clean.lowercased())
         let previous=recent.reversed().first{!Self.followups.contains($0.question.lowercased()) && classify($0.question).1>=Self.threshold}
         let effective=follow ? (previous?.question ?? clean):clean
-        let (topic,score)=classify(effective)
+        let ranked=rankedTopics(effective)
+        let (topic,score)=forcedTopic.flatMap{ t in ranked.first(where:{$0.name==t && $0.score>=Self.threshold}).map{($0.name,$0.score)} } ?? classify(effective)
         let name=resident=="OP" ? "OP" : resident=="SAELIS" ? "SAELIS":"FORM"
         let room=context.room==1 ? "EtherTech":context.room==2 ? "SafeHouse":"Main Avenue"
         let seed=name+"|"+effective.lowercased()
@@ -117,7 +125,7 @@ struct GuffLexicon {
                 return parts+[extra]
             }
         }
-        let start=index(seed,recent.count,options.count)
+        let start=index(seed,recent.count+max(0,min(variant,8)),options.count)
         let last=recent.last?.answer
         var answer=""
         for offset in 0..<options.count {
