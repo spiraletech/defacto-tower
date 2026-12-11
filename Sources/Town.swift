@@ -191,7 +191,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         speaker.font = .systemFont(ofSize:14,weight:.semibold);speaker.textColor=cream
         let header=UIStackView(arrangedSubviews:[speaker,button("Engine",#selector(configureEngine)),button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=10
         speaker.setContentHuggingPriority(.defaultLow,for:.horizontal)
-        history.font = .systemFont(ofSize:14);history.textColor=cream;history.backgroundColor=charcoal;history.layer.cornerRadius=8;history.isEditable=false
+        history.font = .systemFont(ofSize:14);history.textColor=cream;history.backgroundColor=charcoal;history.layer.cornerRadius=8;history.isEditable=false;history.isSelectable=true;history.dataDetectorTypes = [.link]
         history.heightAnchor.constraint(equalToConstant:155).isActive=true;history.isHidden=true
         status.font = .systemFont(ofSize:10);status.textColor=cream;status.numberOfLines=2
         input.font = .systemFont(ofSize:16);input.textColor=charcoal;input.backgroundColor=cream;input.borderStyle = .roundedRect
@@ -210,14 +210,14 @@ final class TownController:UIViewController,UITextFieldDelegate {
     }
     private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
     private var mode:String {
-        if useRemote && link.config != nil{return "MODEL LINK · Configured"}
-        return useNeural && GuffOnDevice.available ? "XENO · On-device neural ready" : "XENO · Local rules"
+        if useRemote && link.config != nil{return "Ready · Connected model"}
+        return useNeural && GuffOnDevice.available ? "Ready" : "Ready · Limited dialogue"
     }
     private func refreshHistory(){
         guard let id=selected else{return}
         var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
         if let turn=transientTurn,turn.resident==residents[id].name{rows.append(turn)}
-        history.text=rows.isEmpty ? "No messages yet." : rows.map{"ETHER: \($0.question)\n\($0.resident) [\($0.provider ?? "GUFF MOCK")]: \($0.answer)"}.joined(separator:"\n\n")
+        history.text=rows.isEmpty ? "No messages yet." : rows.map{"ETHER: \($0.question)\n\($0.resident): \($0.answer)"}.joined(separator:"\n\n")
         if !history.text.isEmpty{history.scrollRangeToVisible(NSRange(location:(history.text as NSString).length-1,length:1))}
     }
     private func show(_ id:Int){
@@ -225,7 +225,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         panel.isHidden=false;history.isHidden=true;input.text=""
         fullBottom.isActive=false;chatBottom.isActive=true
         _ = MemoryStore.shared.encounter(residents[id].name)
-        refreshHistory();scene.speech(id,"Hey, Director. What are we working on?")
+        refreshHistory();scene.speech(id,"Hey, Ether.")
         input.becomeFirstResponder()
     }
     @objc private func toggleHistory(){
@@ -238,9 +238,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard requestTask==nil else{return}
         input.resignFirstResponder()
         let ready=GuffOnDevice.available
-        let availability=ready ? "Apple on-device model is ready." : "Apple on-device model is unavailable. Enable Apple Intelligence and allow its model download on a supported iPhone (iOS 26+)."
-        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses our local semantic router and Apple's on-device neural model for open dialogue. No inference API key or server. Local rules remain available; external model mode is separate and optional.",preferredStyle:.alert)
-        dialog.addAction(UIAlertAction(title:"XENO · Hybrid (on-device)",style:.default){[weak self] _ in
+        let availability=ready ? "Neural backend: Apple Foundation Models, available." : "Neural backend unavailable. Apple Intelligence and iOS 26+ are required for hybrid mode."
+        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses XENO and the local neural backend. Explicit research sends the requested public query to Wikipedia, Hugging Face model search or checks known public GitHub repositories; private notes and chat history are not sent to those sources. Model Link is optional. No voice input.",preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:"XENO · Hybrid",style:.default){[weak self] _ in
             guard let self=self else{return}
             self.useRemote=false;self.useNeural=true;self.status.text=self.mode
         })
@@ -276,7 +276,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard selected==id,worldID==world else{return}
         let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source)
         let saved=chat.append(world:world,turn:turn);transientTurn=saved ? nil:turn
-        status.text=source+(saved ? (answer.count>64 ? " · Full reply in History":"") : " · Reply not saved")
+        status.text=saved ? (answer.count>64 ? "Full reply in History" : "Ready") : "Reply not saved"
         scene.speech(id,answer);refreshHistory()
     }
     @objc private func sendMessage(){
@@ -287,10 +287,43 @@ final class TownController:UIViewController,UITextFieldDelegate {
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
         let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world))
         input.text="";scene.speech(nil,text)
+        let action=GuffResonance.action(text)
+        switch action {
+        case .saveNote(let note):
+            GuffOnDevice.reset(world:world,resident:name)
+            let saved=MemoryStore.shared.addNote(note)
+            complete(id,world,text,saved ? "Saved that to our archive. It remains a note, not approved canon." : "I couldn't save that note. Check the archive limit and note length (500 characters).","WORK · Archive")
+            return
+        case .research,.repository,.modelSearch:
+            GuffOnDevice.reset(world:world,resident:name)
+            status.text="Researching…";sendButton.isEnabled=false
+            requestTask=Task{[weak self] in
+                do{
+                    let receipt=try await GuffResearch.run(action)
+                    try Task.checkCancellation()
+                    guard let self=self,self.selected==id,self.worldID==world else{return}
+                    self.complete(id,world,text,receipt.reply,"WORK · Research")
+                    self.history.isHidden=false;self.input.resignFirstResponder();self.refreshHistory()
+                    self.status.text="Research complete · Source in History"
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }catch{
+                    guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
+                    self.complete(id,world,text,"I couldn't retrieve that source. "+error.localizedDescription,"WORK · Research failed")
+                    self.status.text="Research failed"
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }
+            }
+            return
+        case .chat:break
+        }
+        if let direct=GuffResonance.immediate(resident:name,message:text,context:ctx){
+            complete(id,world,text,direct,"XENO · Dialogue")
+            return
+        }
         if useRemote,let config=link.config {
             let token:String
             do{token=try link.token()}catch{input.text=text;status.text=error.localizedDescription;return}
-            status.text="MODEL LINK · Thinking…";sendButton.isEnabled=false
+            status.text="Thinking…";sendButton.isEnabled=false
             requestTask=Task{[weak self] in
                 do{
                     let answer=try await GuffModelLink.respond(config:config,token:token,resident:name,message:text,context:ctx)
@@ -309,29 +342,33 @@ final class TownController:UIViewController,UITextFieldDelegate {
             let program=xeno.program(text)
             let ready=useNeural && GuffOnDevice.available
             // Deterministic fast path for greetings, identity, acknowledgement and status.
-            let direct:[XenoIntent]=[.greeting,.gratitude,.acknowledgement,.social,.identity,.status]
+            let direct:[XenoIntent]=[.greeting,.gratitude,.acknowledgement,.social,.identity]
+            if program.intent == .status {
+                let answer=ready ? "Conversation is available, and I can look up public sources when you ask. What should we test next?" : "I can look up public sources when you ask. Open-ended dialogue is limited right now."
+                complete(id,world,text,answer,"XENO · Status");return
+            }
             if ready && !direct.contains(program.intent) {
-                status.text="XENO · On-device thinking…";sendButton.isEnabled=false
+                status.text="Thinking…";sendButton.isEnabled=false
                 requestTask=Task{[weak self] in
                     do{
-                        let answer=try await GuffOnDevice.respond(resident:name,message:text,context:ctx)
+                        let answer=try await GuffOnDevice.respond(world:world,resident:name,message:text,context:ctx)
                         try Task.checkCancellation()
                         guard let self=self,self.selected==id,self.worldID==world else{return}
                         self.complete(id,world,text,answer,"XENO · Apple on-device")
-                        self.status.text=(self.status.text ?? "XENO · Apple on-device")+" · \(LexiconUnits.split(answer).count) local units"
+                        self.status.text=answer.count>64 ? "Full reply in History" : "Ready"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }catch{
                         guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
                         let fallback=self.xeno.local(resident:name,message:text,context:ctx,neuralReady:GuffOnDevice.available)
                         self.complete(id,world,text,fallback.text,"XENO · Rule fallback")
-                        self.status.text="XENO · Neural request failed; local rule reply"
+                        self.status.text="Limited reply"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }
                 }
             }else{
                 let result=xeno.local(resident:name,message:text,context:ctx,neuralReady:ready)
                 complete(id,world,text,result.text,result.source)
-                status.text=(status.text ?? result.source)+" · \(result.units) units"
+                status.text=result.text.count>64 ? "Full reply in History" : "Ready"
             }
         }
     }
@@ -372,7 +409,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · XENO R08",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · RESONANCE R09",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -381,7 +418,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nXENO · Local hybrid intelligence",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nRESONANCE · Connected text dialogue",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}
