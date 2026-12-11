@@ -19,7 +19,7 @@ private func texture(_ name:String)->SKTexture { let t=SKTexture(imageNamed:name
 
 final class TownScene: SKScene {
     private let world=SKNode(), eye=SKCameraNode()
-    private var actor=SKSpriteNode(), npcs=[SKSpriteNode](), scenery=[SKSpriteNode]()
+    private var actor=SKSpriteNode(), npcs=[Int:SKSpriteNode](), scenery=[SKSpriteNode]()
     private var last:TimeInterval=0, motion:TimeInterval=0, patrol:TimeInterval=0
     private var pending:Int?; private var talking:Int?; private var didStart=false
     private var targetMark:SKShapeNode?
@@ -47,8 +47,8 @@ final class TownScene: SKScene {
             if let url=Bundle.main.url(forResource:"scenery",withExtension:"json"),let data=try? Data(contentsOf:url),let items=try? JSONDecoder().decode([Scenery].self,from:data){
                 for item in items {let t=texture(item.name);let n=SKSpriteNode(texture:t);n.size=t.size();n.position=CGPoint(x:CGFloat(item.x),y:CGFloat(item.y));n.zPosition=CGFloat(item.depth)*10;world.addChild(n);scenery.append(n)}
             }
-            for i in residents.indices {let n=makeActor(residents[i].asset);place(n,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:false);npcs.append(n)}
         } else {drawRoom()}
+        for i in residents.indices where town_npc_visible(Int32(i)) != 0 {let n=makeActor(residents[i].asset);place(n,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:false);npcs[i]=n}
         actor=makeActor("director");place(actor,town_x(),town_y(),animate:false)
         fit();eye.removeAllActions()
         eye.position = town_room()==0 ? CGPoint(x:actor.position.x*0.35,y:-165) : CGPoint(x:0,y:-70)
@@ -102,16 +102,33 @@ final class TownScene: SKScene {
     private func fit(){eye.setScale(town_room()==0 ? max(1.15,850/max(size.width,1)):max(1.0,580/max(size.width,1)))}
     override func didChangeSize(_ oldSize:CGSize){super.didChangeSize(oldSize);if didStart{fit()}}
     func center(){eye.removeAllActions();eye.run(.move(to:CGPoint(x:actor.position.x*0.45,y:actor.position.y*0.35-130),duration:0.28))}
+    func speech(_ id:Int?, _ message:String){
+        let anchor:SKSpriteNode
+        if let id=id {guard let node=npcs[id] else{return};anchor=node} else {anchor=actor}
+        anchor.childNode(withName:"speech")?.removeFromParent()
+        let label=SKLabelNode(fontNamed:"HelveticaNeue-Medium")
+        label.text=message.count>100 ? String(message.prefix(97))+"…" : message
+        label.fontSize=19;label.fontColor=charcoal;label.numberOfLines=0;label.preferredMaxLayoutWidth=220
+        label.horizontalAlignmentMode = .center;label.verticalAlignmentMode = .center
+        let w=max(56,label.frame.width+24),h=max(34,label.frame.height+16)
+        let bubble=SKShapeNode(rectOf:CGSize(width:w,height:h),cornerRadius:12)
+        bubble.name="speech";bubble.fillColor=cream;bubble.strokeColor=gold;bubble.lineWidth=2
+        bubble.position=CGPoint(x:0,y:94+h/2);bubble.zPosition=500;label.zPosition=1;bubble.addChild(label)
+        let tail=CGMutablePath();tail.move(to:CGPoint(x:-7,y:-h/2));tail.addLine(to:CGPoint(x:0,y:-h/2-9));tail.addLine(to:CGPoint(x:7,y:-h/2));tail.closeSubpath()
+        let tip=SKShapeNode(path:tail);tip.fillColor=cream;tip.strokeColor=gold;tip.lineWidth=1;bubble.addChild(tip)
+        anchor.addChild(bubble)
+        bubble.run(.sequence([.wait(forDuration:7),.fadeOut(withDuration:0.25),.removeFromParent()]))
+    }
     func closeDialogue(){talking=nil;onStatus?("Tap a street tile to walk · Tap a resident to talk")}
     func approach(_ id:Int){
-        guard didStart,town_room()==0,residents.indices.contains(id) else{return};portal=nil;talking=nil;targetMark?.removeFromParent();pending=id
+        guard didStart,residents.indices.contains(id),town_npc_visible(Int32(id)) != 0 else{return};portal=nil;talking=nil;targetMark?.removeFromParent();pending=id
         if town_approach(Int32(id))==0 {pending=nil;onStatus?("No route to that resident");return}
         if town_near(Int32(id)) != 0 {open(id)} else {onStatus?("Walking to \(residents[id].name)…")}
     }
     private func open(_ id:Int){pending=nil;talking=id;targetMark?.removeFromParent();onDialogue?(id)}
     override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?){
         guard didStart,talking==nil,let touch=touches.first else{return};let point=touch.location(in:world)
-        for i in npcs.indices.sorted(by:{npcs[$0].zPosition>npcs[$1].zPosition}) {if npcs[i].contains(point){approach(i);return}}
+        for (id,node) in npcs.sorted(by:{$0.value.zPosition>$1.value.zPosition}) {if node.contains(point){approach(id);return}}
         if town_room()==0,let door=doorHit(point){startPortal(door);return}
         let xf=point.x/44, yf = -point.y/22
         let rx=(xf+yf)/2,ry=(yf-xf)/2
@@ -129,49 +146,86 @@ final class TownScene: SKScene {
             if stepped==0 && town_has_path()==0,let id=portal {finishPortal(id);return}
             if town_has_path()==0 {targetMark?.removeFromParent();if let id=pending {if town_near(Int32(id)) != 0{open(id)}else{pending=nil;onStatus?("Resident moved. Tap to approach again.")}}}
         }
-        if patrol>=2.1 {patrol=0;for i in npcs.indices where pending != i {if town_tick_npc(Int32(i)) != 0{place(npcs[i],town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:true)}}}
+        if patrol>=2.1 {patrol=0;for (i,node) in npcs where pending != i {if town_tick_npc(Int32(i)) != 0{place(node,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:true)}}}
         if town_room()==0 && !eye.hasActions(){let goal=CGPoint(x:actor.position.x*0.42,y:actor.position.y*0.25-105);let f=CGFloat(min(1,dt*2.3));eye.position=CGPoint(x:eye.position.x+(goal.x-eye.position.x)*f,y:eye.position.y+(goal.y-eye.position.y)*f)}
     }
 }
 
-final class TownController:UIViewController {
-    private let sk=SKView(), scene=TownScene();private let status=UILabel(), count=UILabel(), speaker=UILabel(), dialogue=UILabel(), portrait=UIImageView(), panel=UIStackView(), nextButton=UIButton(type:.system), close=UIButton(type:.system)
-    private var selected:Int?, line=0
-    private func label(_ text:String,_ size:CGFloat,_ bold:Bool=false)->UILabel {let l=UILabel();l.text=text;l.font=serif(size,bold:bold);l.textColor=cream;l.numberOfLines=0;return l}
-    private func button(_ name:String,_ action:Selector)->UIButton {let b=UIButton(type:.system);b.setTitle(name,for:.normal);b.titleLabel?.font=serif(15,bold:true);b.tintColor=cream;b.backgroundColor=forest;b.layer.borderWidth=1;b.layer.borderColor=gold.cgColor;b.layer.cornerRadius=6;b.contentEdgeInsets=UIEdgeInsets(top:11,left:11,bottom:11,right:11);b.addTarget(self,action:action,for:.touchUpInside);return b}
-    private func row(_ views:[UIView])->UIStackView {let s=UIStackView(arrangedSubviews:views);s.axis = .horizontal;s.spacing=8;s.alignment = .center;return s}
-    override func viewDidLoad(){super.viewDidLoad();view.backgroundColor=charcoal;sk.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(sk)
-        let safe=view.safeAreaLayoutGuide;NSLayoutConstraint.activate([sk.topAnchor.constraint(equalTo:view.topAnchor),sk.bottomAnchor.constraint(equalTo:view.bottomAnchor),sk.leadingAnchor.constraint(equalTo:view.leadingAnchor),sk.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
-        // Blueprint mode: no permanent overlays. Long press returns to title.
-        let hold=UILongPressGestureRecognizer(target:self,action:#selector(returnToTitle(_:)))
-        hold.minimumPressDuration=0.8
-        hold.cancelsTouchesInView=true
-        sk.addGestureRecognizer(hold)
-        sk.accessibilityCustomActions=[UIAccessibilityCustomAction(name:"Return to title",target:self,selector:#selector(accessibleMenu))]
-        portrait.contentMode = .scaleAspectFit;portrait.layer.magnificationFilter = .nearest;portrait.translatesAutoresizingMaskIntoConstraints=false;portrait.widthAnchor.constraint(equalToConstant:76).isActive=true;portrait.heightAnchor.constraint(equalToConstant:100).isActive=true
-        speaker.font=serif(16,bold:true);speaker.textColor=cream;speaker.numberOfLines=0;dialogue.font=serif(16);dialogue.textColor=cream;dialogue.numberOfLines=0
-        let words=UIStackView(arrangedSubviews:[speaker,dialogue]);words.axis = .vertical;words.spacing=9;words.setContentCompressionResistancePriority(.required,for:.vertical)
-        nextButton.setTitle("Next",for:.normal);close.setTitle("Close",for:.normal)
-        for (b,a) in [(nextButton,#selector(advance)),(close,#selector(dismissDialogue))] {b.tintColor=cream;b.titleLabel?.font=serif(15,bold:true);b.backgroundColor=charcoal;b.layer.cornerRadius=5;b.contentEdgeInsets=UIEdgeInsets(top:10,left:16,bottom:10,right:16);b.addTarget(self,action:a,for:.touchUpInside)}
-        let actions=row([close,nextButton]);actions.distribution = .fillEqually
-        panel.axis = .vertical;panel.spacing=12;panel.addArrangedSubview(row([portrait,words]));panel.addArrangedSubview(actions);panel.backgroundColor=forest;panel.layer.borderWidth=3;panel.layer.borderColor=gold.cgColor;panel.layer.cornerRadius=9;panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:12,left:12,bottom:12,right:12);panel.translatesAutoresizingMaskIntoConstraints=false;panel.isHidden=true;view.addSubview(panel)
-        NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:12),panel.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-12),panel.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-10)])
-        scene.scaleMode = .resizeFill;scene.onStatus={[weak self] in self?.status.text=$0};scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene);refreshCount()
+final class TownController:UIViewController,UITextFieldDelegate {
+    private let sk=SKView(),scene=TownScene()
+    private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
+    private let provider:GuffResponseProvider=GuffMock()
+    private let chat=GuffChatStore()
+    private var selected:Int?
+    private var transientTurn:GuffTurn?
+    private func button(_ title:String,_ action:Selector)->UIButton{
+        let b=UIButton(type:.system);b.setTitle(title,for:.normal);b.tintColor=cream
+        b.titleLabel?.font = .systemFont(ofSize:15,weight:.semibold)
+        b.addTarget(self,action:action,for:.touchUpInside);return b
     }
-    private func refreshCount(){count.text="LOCAL ARCHIVE · \((MemoryStore.shared.book.current?.visits ?? 0)) conversations"}
-    private func show(_ id:Int){selected=id;line=0;portrait.image=UIImage(named:residents[id].asset);speaker.text=residents[id].name;dialogue.text=residents[id].lines[line];nextButton.setTitle("Next",for:.normal);panel.isHidden=false;_ = MemoryStore.shared.encounter(residents[id].name);refreshCount();UISelectionFeedbackGenerator().selectionChanged()}
-    @objc private func advance(){guard let id=selected else{return};line+=1;if line>=residents[id].lines.count{dismissDialogue();return};dialogue.text=residents[id].lines[line];nextButton.setTitle(line==residents[id].lines.count-1 ? "Done" : "Next",for:.normal)}
-    @objc private func dismissDialogue(){panel.isHidden=true;selected=nil;scene.closeDialogue()}
+    override func viewDidLoad(){
+        super.viewDidLoad();view.backgroundColor=charcoal
+        sk.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(sk)
+        NSLayoutConstraint.activate([sk.topAnchor.constraint(equalTo:view.topAnchor),sk.bottomAnchor.constraint(equalTo:view.bottomAnchor),sk.leadingAnchor.constraint(equalTo:view.leadingAnchor),sk.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
+        let hold=UILongPressGestureRecognizer(target:self,action:#selector(returnToTitle(_:)));hold.minimumPressDuration=0.8;hold.cancelsTouchesInView=true;sk.addGestureRecognizer(hold)
+        sk.accessibilityCustomActions=[UIAccessibilityCustomAction(name:"Return to title",target:self,selector:#selector(accessibleMenu))]
+        speaker.font = .systemFont(ofSize:14,weight:.semibold);speaker.textColor=cream
+        let header=UIStackView(arrangedSubviews:[speaker,button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=12
+        speaker.setContentHuggingPriority(.defaultLow,for:.horizontal)
+        history.font = .systemFont(ofSize:14);history.textColor=cream;history.backgroundColor=charcoal;history.layer.cornerRadius=8;history.isEditable=false
+        history.heightAnchor.constraint(equalToConstant:142).isActive=true;history.isHidden=true
+        status.font = .systemFont(ofSize:11);status.textColor=cream;status.numberOfLines=0
+        input.font = .systemFont(ofSize:16);input.textColor=charcoal;input.backgroundColor=cream;input.borderStyle = .roundedRect;input.placeholder="Say something…";input.returnKeyType = .send;input.delegate=self;input.autocapitalizationType = .sentences
+        let compose=UIStackView(arrangedSubviews:[input,button("Send",#selector(sendMessage))]);compose.axis = .horizontal;compose.spacing=10
+        panel.axis = .vertical;panel.spacing=7;panel.backgroundColor=forest;panel.layer.cornerRadius=12;panel.layer.borderWidth=1;panel.layer.borderColor=gold.cgColor
+        panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:8,left:10,bottom:8,right:10)
+        let views:[UIView] = [header,history,status,compose]
+        for v in views {panel.addArrangedSubview(v)}
+        panel.translatesAutoresizingMaskIntoConstraints=false;panel.isHidden=true;view.addSubview(panel)
+        let safe=view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8),panel.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8),panel.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor,constant:-8),input.heightAnchor.constraint(greaterThanOrEqualToConstant:38)])
+        scene.scaleMode = .resizeFill;scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene)
+    }
+    private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
+    private func refreshHistory(){
+        guard let id=selected else{return}
+        var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
+        if let turn=transientTurn,turn.resident==residents[id].name{rows.append(turn)}
+        history.text=rows.isEmpty ? "No messages yet." : rows.map{"ETHER: \($0.question)\n\($0.resident): \($0.answer)"}.joined(separator:"\n\n")
+        if !history.text.isEmpty{history.scrollRangeToVisible(NSRange(location:(history.text as NSString).length-1,length:1))}
+    }
+    private func show(_ id:Int){
+        selected=id;transientTurn=nil;speaker.text=residents[id].name;status.text=provider.label
+        panel.isHidden=false;history.isHidden=true;input.text=""
+        _ = MemoryStore.shared.encounter(residents[id].name)
+        refreshHistory();scene.speech(id,"Hey, Director. What are we working on?")
+        input.becomeFirstResponder()
+    }
+    @objc private func toggleHistory(){history.isHidden.toggle();refreshHistory()}
+    @objc private func sendMessage(){
+        guard let id=selected,let raw=input.text else{return}
+        let text=raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !text.isEmpty else{return}
+        guard text.utf8.count<=2048 else{status.text="Message exceeds 2,048 bytes.";return}
+        let book=MemoryStore.shared.book
+        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(8)).map{$0.text},recent:Array(chat.history(world:worldID).suffix(8)))
+        let name=residents[id].name
+        let answer=provider.respond(resident:name,message:text,context:ctx)
+        let turn=GuffTurn(resident:name,question:text,answer:answer)
+        let saved=chat.append(world:worldID,turn:turn);transientTurn=saved ? nil:turn
+        status.text=saved ? provider.label : "GUFF MOCK · Reply not saved"
+        input.text="";scene.speech(nil,text);scene.speech(id,answer);refreshHistory()
+        // Full responses remain accessible when the short world bubble truncates.
+        if answer.count>100{history.isHidden=false;refreshHistory()}
+    }
+    func textFieldShouldReturn(_ textField:UITextField)->Bool{sendMessage();return false}
+    @objc private func dismissDialogue(){input.resignFirstResponder();panel.isHidden=true;selected=nil;transientTurn=nil;scene.closeDialogue()}
     @objc private func returnToTitle(_ hold:UILongPressGestureRecognizer){if hold.state == .began {openMenu()}}
     @objc private func accessibleMenu()->Bool{openMenu();return true}
-    @objc private func openMenu(){guard let window=view.window else{return};sk.presentScene(nil);window.rootViewController=StartController()}
-    @objc private func op(){dismissDialogue();scene.approach(0)}
-    @objc private func saelis(){dismissDialogue();scene.approach(1)}
-    @objc private func form(){dismissDialogue();scene.approach(2)}
+    @objc private func openMenu(){guard let window=view.window else{return};input.resignFirstResponder();sk.presentScene(nil);window.rootViewController=StartController()}
     override var prefersStatusBarHidden:Bool{true}
     override var supportedInterfaceOrientations:UIInterfaceOrientationMask{.portrait}
 }
-
 
 final class StartController:UIViewController {
     private let memory = MemoryStore.shared
@@ -197,7 +251,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · FACADE R03.2",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · WHISPER R04",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -206,7 +260,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nAI and automation connections not yet enabled",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nGUFF MOCK · Offline conversation",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

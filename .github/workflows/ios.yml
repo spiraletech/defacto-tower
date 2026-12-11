@@ -26,13 +26,17 @@ jobs:
         run: |
           swiftc Sources/MemoryStore.swift Tests/MemoryTests.swift -o /tmp/memory-test
           /tmp/memory-test
+      - name: Verify bounded GUFF mock and chat
+        run: |
+          swiftc Sources/GuffChat.swift Tests/GuffChatTests.swift -o /tmp/guff-chat-test
+          /tmp/guff-chat-test
       - name: Compile native ARM64 and package IPA
         run: bash build_ios.sh
       - name: FEATHER package gate
         run: |
-          python -c "from pathlib import Path; p=Path('build/MYETECHXO_FACADE_R03.2_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
+          python -c "from pathlib import Path; p=Path('build/MYETECHXO_WHISPER_R04_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
       - uses: actions/upload-artifact@v4
         with:
-          name: MYETECHXO_FACADE_R03.2_iPhone
-          path: build/MYETECHXO_FACADE_R03.2_unsigned.ipa
+          name: MYETECHXO_WHISPER_R04_iPhone
+          path: build/MYETECHXO_WHISPER_R04_unsigned.ipa
           if-no-files-found: error

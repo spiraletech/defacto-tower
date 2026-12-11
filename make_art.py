@@ -526,7 +526,7 @@ for name,(skin,hair,coat,pants,visor) in spec.items():
  im.save(A/(name+'.png'))
 icon=Image.new('RGB',(1024,1024),'#314437');d=ImageDraw.Draw(icon);d.rounded_rectangle((90,90,934,934),radius=135,fill='#b99c6e',outline='#e8d4a1',width=18);ico=Image.open(A/'saelis.png').resize((576,774),Image.Resampling.NEAREST);icon.paste(ico,(224,125),ico);icon.save(A/'AppIcon.png')
 (A/'scenery.json').write_text(json.dumps(manifest,indent=2))
-for name,x,y in [('director',5,8),('op',3,4),('saelis',7,8),('form',10,4)]:
+for name,x,y in [('director',5,8),('form',10,4)]:
  im=Image.new('RGBA',(W,H));a=Image.open(A/(name+'.png'));px,py=iso(x,y);im.alpha_composite(a,(round(px-a.width/2),round(py-a.height+4)));layers.append((x+y,im))
 base=Image.new('RGBA',(W,H),'#201b23');base.alpha_composite(ground)
 for _,im in sorted(layers,key=lambda x:x[0]):base.alpha_composite(im)

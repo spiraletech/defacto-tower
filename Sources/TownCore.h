@@ -15,6 +15,7 @@ int town_target(int x,int y);
 int town_approach(int id);
 int town_step(void);
 int town_x(void); int town_y(void);
+int town_npc_visible(int id);
 int town_npc_x(int id); int town_npc_y(int id);
 int town_near(int id);
 int town_tick_npc(int id);
