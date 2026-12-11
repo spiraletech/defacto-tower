@@ -25,6 +25,9 @@ final class TownScene: SKScene {
     private var targetMark:SKShapeNode?
     private var portal:Int? // 1 EtherTech, 2 SafeHouse, 0 exit
     private var lighting:WorldPreview = .original
+    var lightingName:String {lighting.rawValue}
+    private var speechText="",speechResident:Int?,speechParts=[String](),speechIndex=0
+    private var speechBubble:SKShapeNode?
     private var originalFills:[ObjectIdentifier:UIColor]=[:]
     func previewLighting(_ value:WorldPreview)->Bool{
         guard didStart else{return false}
@@ -68,7 +71,7 @@ final class TownScene: SKScene {
     }
     private func saveLocation(){_ = MemoryStore.shared.location(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()))}
     private func renderWorld(){
-        world.removeAllChildren();npcs.removeAll();scenery.removeAll();originalFills.removeAll();targetMark=nil;pending=nil;portal=nil;talking=nil;motion=0;patrol=0
+        clearSpeech();world.removeAllChildren();npcs.removeAll();scenery.removeAll();originalFills.removeAll();targetMark=nil;pending=nil;portal=nil;talking=nil;motion=0;patrol=0
         if town_room()==0 {
             let map=SKSpriteNode(texture:texture("ground"),size:CGSize(width:1100,height:840));map.position=CGPoint(x:0,y:-145);map.zPosition = -100;world.addChild(map);scenery.append(map)
             if let url=Bundle.main.url(forResource:"scenery",withExtension:"json"),let data=try? Data(contentsOf:url),let items=try? JSONDecoder().decode([Scenery].self,from:data){
@@ -137,26 +140,66 @@ final class TownScene: SKScene {
             eye.setScale(town_room()==0 ? max(1.15,850/max(size.width,1)):max(1.0,580/max(size.width,1)))
         }
     }
-    override func didChangeSize(_ oldSize:CGSize){super.didChangeSize(oldSize);if didStart{fit()}}
+    override func didChangeSize(_ oldSize:CGSize){super.didChangeSize(oldSize);if didStart{fit();reflowSpeech()}}
     func center(){eye.removeAllActions();eye.run(.move(to:CGPoint(x:actor.position.x*0.45,y:actor.position.y*0.35-130),duration:0.28))}
-    func speech(_ id:Int?, _ message:String){
-        let anchor:SKSpriteNode
-        if let id=id {guard let node=npcs[id] else{return};anchor=node} else {anchor=actor}
-        clearSpeech()
+    private func speechLabel(_ text:String,width:CGFloat)->SKLabelNode{
         let label=SKLabelNode(fontNamed:"HelveticaNeue-Medium")
-        label.text=message.count>64 ? String(message.prefix(61))+"…" : message
-        label.fontSize=17;label.fontColor=charcoal;label.numberOfLines=3;label.preferredMaxLayoutWidth=185
+        label.text=text;label.fontSize=16;label.fontColor=charcoal
+        label.numberOfLines=0;label.preferredMaxLayoutWidth=width;label.lineBreakMode = .byCharWrapping
         label.horizontalAlignmentMode = .center;label.verticalAlignmentMode = .center
-        let w=max(56,label.frame.width+24),h=max(34,label.frame.height+16)
-        let bubble=SKShapeNode(rectOf:CGSize(width:w,height:h),cornerRadius:12)
+        return label
+    }
+    func speech(_ id:Int?, _ message:String){
+        if let id=id,npcs[id]==nil{return}
+        clearSpeech();speechText=message;speechResident=id
+        reflowSpeech()
+    }
+    private var bubbleWidth:CGFloat{max(32,min(300,size.width-20))}
+    private var bubbleTextHeight:CGFloat{max(20,min(180,size.height-66))}
+    private func reflowSpeech(){
+        guard !speechText.isEmpty else{return}
+        let offset=speechParts.prefix(speechIndex).reduce(0){$0+$1.count}
+        let width=max(12,bubbleWidth-24),limit=bubbleTextHeight
+        speechParts=SpeechPages.split(speechText){[weak self] page in
+            guard let self=self else{return false}
+            let label=self.speechLabel(page,width:width)
+            return label.frame.height<=limit && label.frame.width<=width+1
+        }
+        var consumed=0;speechIndex=0
+        for (i,page) in speechParts.enumerated(){
+            speechIndex=i
+            if offset<consumed+page.count{break}
+            consumed+=page.count
+        }
+        drawSpeechPage()
+    }
+    private func drawSpeechPage(){
+        speechBubble?.removeFromParent();speechBubble=nil
+        guard speechParts.indices.contains(speechIndex) else{return}
+        let anchor:SKSpriteNode
+        if let id=speechResident{guard let n=npcs[id] else{return};anchor=n}else{anchor=actor}
+        let width=bubbleWidth,label=speechLabel(speechParts[speechIndex],width:max(12,bubbleWidth-24))
+        let paged=speechParts.count>1
+        let height=max(34,label.frame.height+16+(paged ? 17:0))
+        let bubble=SKShapeNode(rectOf:CGSize(width:width,height:height),cornerRadius:12)
         bubble.name="speech";bubble.fillColor=cream;bubble.strokeColor=gold;bubble.lineWidth=2
-        bubble.position=CGPoint(x:0,y:94+h/2);bubble.zPosition=500;label.zPosition=1;bubble.addChild(label)
-        let tail=CGMutablePath();tail.move(to:CGPoint(x:-7,y:-h/2));tail.addLine(to:CGPoint(x:0,y:-h/2-9));tail.addLine(to:CGPoint(x:7,y:-h/2));tail.closeSubpath()
+        bubble.zPosition=10000;label.zPosition=1;label.position.y=paged ? 7:0;bubble.addChild(label)
+        if paged{
+            let page=SKLabelNode(fontNamed:"HelveticaNeue-Medium")
+            page.fontSize=10;page.fontColor=charcoal
+            page.text="\(speechIndex+1)/\(speechParts.count)"+(speechIndex+1<speechParts.count ? " · Tap for more":" · End")
+            page.verticalAlignmentMode = .center;page.position.y = -height/2+11;page.zPosition=1;bubble.addChild(page)
+        }
+        let head=eye.convert(CGPoint(x:anchor.position.x,y:anchor.position.y+94),from:world)
+        let xLimit=max(0,(size.width-width)/2-7),yLimit=max(0,(size.height-height)/2-10)
+        bubble.position=CGPoint(x:max(-xLimit,min(xLimit,head.x)),y:max(-yLimit,min(yLimit,head.y+height/2+10)))
+        let tail=CGMutablePath();tail.move(to:CGPoint(x:-7,y:-height/2));tail.addLine(to:CGPoint(x:0,y:-height/2-7));tail.addLine(to:CGPoint(x:7,y:-height/2));tail.closeSubpath()
         let tip=SKShapeNode(path:tail);tip.fillColor=cream;tip.strokeColor=gold;tip.lineWidth=1;bubble.addChild(tip)
-        anchor.addChild(bubble)
-        bubble.run(.sequence([.wait(forDuration:7),.fadeOut(withDuration:0.25),.removeFromParent()]))
+        eye.addChild(bubble);speechBubble=bubble
     }
     private func clearSpeech(){
+        speechBubble?.removeFromParent();speechBubble=nil
+        speechText="";speechResident=nil;speechParts.removeAll();speechIndex=0
         actor.childNode(withName:"speech")?.removeFromParent()
         for node in npcs.values {node.childNode(withName:"speech")?.removeFromParent()}
     }
@@ -170,7 +213,14 @@ final class TownScene: SKScene {
     }
     private func open(_ id:Int){pending=nil;talking=id;targetMark?.removeFromParent();fit();onDialogue?(id)}
     override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?){
-        guard didStart,talking==nil,let touch=touches.first else{return};let point=touch.location(in:world)
+        guard didStart,let touch=touches.first else{return}
+        if talking != nil {
+            if let bubble=speechBubble,bubble.contains(touch.location(in:eye)),speechIndex+1<speechParts.count{
+                speechIndex+=1;drawSpeechPage()
+            }
+            return
+        }
+        let point=touch.location(in:world)
         for (id,node) in npcs.sorted(by:{$0.value.zPosition>$1.value.zPosition}) {if node.contains(point){approach(id);return}}
         if town_room()==0,let door=doorHit(point){startPortal(door);return}
         let xf=point.x/44, yf = -point.y/22
@@ -303,7 +353,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard selected==id,worldID==world else{return}
         let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source)
         let saved=chat.append(world:world,turn:turn);transientTurn=saved ? nil:turn
-        status.text=saved ? (answer.count>64 ? "Full reply in History" : "Ready") : "Reply not saved"
+        status.text=saved ? "Tap speech bubble to continue long replies" : "Reply not saved"
         scene.speech(id,answer);refreshHistory()
     }
     @objc private func sendMessage(){
@@ -312,12 +362,12 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard !text.isEmpty else{return}
         guard text.utf8.count<=2048 else{status.text="Message exceeds 2,048 bytes.";return}
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
-        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world))
+        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world),lighting:scene.lightingName)
         input.text="";scene.speech(nil,text)
         if let preview=GuffGrounding.preview(text){
             GuffOnDevice.reset(world:world,resident:name)
             let applied=scene.previewLighting(preview)
-            complete(id,world,text,applied ? (preview == .original ? "Original lighting restored." : "I've applied a temporary \(preview.rawValue) lighting preview. Say restore original lighting to undo it.") : "I couldn't apply the lighting preview.","WORK · World preview")
+            complete(id,world,text,applied ? (preview == .original ? "Original lighting restored." : "I've applied a temporary \(preview.rawValue) lighting preview. Say restore original lighting to undo it.") : "I couldn't apply the lighting preview.",applied ? "WORK · World preview":"WORK · World preview failed")
             return
         }
         let action=GuffResonance.action(text)
@@ -325,7 +375,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         case .saveNote(let note):
             GuffOnDevice.reset(world:world,resident:name)
             let saved=MemoryStore.shared.addNote(note)
-            complete(id,world,text,saved ? "Saved that to our archive. It remains a note, not approved canon." : "I couldn't save that note. Check the archive limit and note length (500 characters).","WORK · Archive")
+            complete(id,world,text,saved ? "Saved that to our archive. It remains a note, not approved canon." : "I couldn't save that note. Check the archive limit and note length (500 characters).",saved ? "WORK · Archive":"WORK · Archive failed")
             return
         case .research,.repository,.modelSearch:
             GuffOnDevice.reset(world:world,resident:name)
@@ -349,6 +399,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
             return
         case .chat:break
         }
+        if let report=GuffCortex.direct(resident:name,message:text,context:ctx){
+            complete(id,world,text,report,"CORTEX · Report");return
+        }
         if let direct=GuffResonance.immediate(resident:name,message:text,context:ctx){
             complete(id,world,text,direct,"XENO · Dialogue")
             return
@@ -362,6 +415,8 @@ final class TownController:UIViewController,UITextFieldDelegate {
                     let answer=try await GuffModelLink.respond(config:config,token:token,resident:name,message:text,context:ctx)
                     try Task.checkCancellation()
                     guard let self=self,self.selected==id,self.worldID==world else{return}
+                    let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
+                    guard GuffCortex.validReply(answer),GuffCortex.rejection(answer,frame:frame,context:ctx)==nil else{throw GuffOnDeviceError.invalidOutput}
                     self.complete(id,world,text,answer,"MODEL LINK")
                     self.requestTask=nil;self.sendButton.isEnabled=true
                 }catch{
@@ -387,8 +442,8 @@ final class TownController:UIViewController,UITextFieldDelegate {
                         let answer=try await GuffOnDevice.respond(world:world,resident:name,message:text,context:ctx)
                         try Task.checkCancellation()
                         guard let self=self,self.selected==id,self.worldID==world else{return}
-                        self.complete(id,world,text,answer,"PRISM · Neural")
-                        self.status.text=answer.count>64 ? "Full reply in History" : "Ready"
+                        self.complete(id,world,text,answer,"CORTEX · Neural")
+                        self.status.text="Tap speech bubble to continue long replies"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }catch{
                         guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
@@ -403,7 +458,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
                 let reply=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:ready)
                 complete(id,world,text,reply,"XENO · Grounded rules")
-                status.text=reply.count>64 ? "Full reply in History" : "Ready"
+                status.text="Tap speech bubble to continue long replies"
             }
         }
     }
@@ -444,7 +499,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · PRISM R10",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · CORTEX R11",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -453,7 +508,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nPRISM · Grounded intelligence",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nCORTEX · Resident intelligence",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

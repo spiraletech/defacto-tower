@@ -14,6 +14,7 @@ struct GuffContext {
     let visits: Int
     let notes: [String]
     let recent: [GuffTurn]
+    var lighting: String = "original"
 }
 protocol GuffResponseProvider {
     var label: String { get }

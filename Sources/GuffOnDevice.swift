@@ -16,10 +16,20 @@ enum GuffOnDeviceError:LocalizedError{
 @available(iOS 26.0, macOS 26.0, *)
 @Generable
 struct GroundedDraft {
-    @Guide(description:"One short paraphrase of what Ether is asking, not a reply or hidden reasoning.")
+    @Guide(description:"One short paraphrase of what Ether is asking, not hidden reasoning.")
     var meaning:String
-    @Guide(description:"Direct natural response from the selected character to Ether.")
+    @Guide(description:"Direct substantive response from the selected character to Ether. No fictional work receipts.")
     var reply:String
+}
+@available(iOS 26.0, macOS 26.0, *)
+@Generable
+struct CortexPlan {
+    @Guide(description:"Short description of the user's actual goal.")
+    var goal:String
+    @Guide(description:"The earlier topic or object being referred to, or unknown.")
+    var referent:String
+    @Guide(description:"A useful response objective, not a tool invocation or hidden reasoning.")
+    var responseObjective:String
 }
 #endif
 @MainActor enum GuffOnDevice {
@@ -31,38 +41,46 @@ struct GroundedDraft {
         #endif
         return false
     }
-    // R10 reconstructs bounded dialogue state from app-owned records on every turn.
-    // Retain the reset interface for existing work dispatchers; no cached session survives.
     static func reset(world:Int,resident:String){}
     static func respond(world:Int,resident:String,message:String,context:GuffContext)async throws->String{
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *){
             guard SystemLanguageModel.default.isAvailable else{throw GuffOnDeviceError.unavailable}
             let frame=GuffGrounding.frame(resident:resident,message:message,context:context)
-            let settings=GenerationOptions(temperature:0.45,maximumResponseTokens:256)
+            var plan:String?
+            if [.question,.proposal,.continuation,.correction].contains(frame.act){
+                do{
+                    let parser=LanguageModelSession(model:SystemLanguageModel.default,instructions:"Interpret the latest request from Ether. Resolve references using supplied context. Return a concise goal, referent and response objective. Do not answer, execute tools or invent evidence.")
+                    let response=try await parser.respond(to:GuffCortex.prompt(frame:frame,context:context),generating:CortexPlan.self,options:GenerationOptions(temperature:0.2,maximumResponseTokens:144))
+                    try Task.checkCancellation()
+                    let p=response.content
+                    if !p.goal.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty{
+                        plan="Goal: \(String(p.goal.prefix(120))); Referent: \(String(p.referent.prefix(100))); Response objective: \(String(p.responseObjective.prefix(120)))"
+                    }
+                }catch{try Task.checkCancellation()}
+            }
+            let settings=GenerationOptions(temperature:0.55,maximumResponseTokens:384)
             var repair:String?
             for attempt in 0..<2{
-                // Current participant identity is authoritative. Old contaminated replies are not replayed.
-                let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:GuffGrounding.profile(resident))
-                let prompt=GuffGrounding.prompt(frame:frame,context:context,repair:repair)
+                let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:GuffGrounding.profile(resident)+" Be specific, expressive and responsive to the actual request. Avoid filler and repeated greetings. Keep social turns brief; give useful detail for technical or creative work.")
+                let prompt=GuffCortex.prompt(frame:frame,context:context,plan:plan,repair:repair)
                 do{
                     let response=try await session.respond(to:prompt,generating:GroundedDraft.self,options:settings)
                     try Task.checkCancellation()
                     let draft=response.content
+                    let answer=draft.reply.trimmingCharacters(in:.whitespacesAndNewlines)
                     guard !draft.meaning.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
-                          draft.meaning.utf8.count<=1024,
-                          let answer=GuffXeno.validatedNeural(draft.reply) else{
-                        repair="Interpretation or response was invalid.";continue
+                          draft.meaning.utf8.count<=1024,GuffCortex.validReply(answer) else{
+                        repair="Response exceeded the budget or was incomplete. Compose a complete concise answer.";continue
                     }
-                    if let reason=GuffGrounding.rejection(answer,frame:frame,context:context){
+                    if let reason=GuffCortex.rejection(answer,frame:frame,context:context){
                         repair=reason;continue
                     }
-                    // Only the final validated reply is displayed; semantic paraphrase never executes tools.
                     return answer
                 }catch{
                     try Task.checkCancellation()
                     if attempt==1{throw error}
-                    repair="Generation failed; answer briefly and directly."
+                    repair="Generation failed; answer directly and concisely."
                 }
             }
             throw GuffOnDeviceError.invalidOutput
