@@ -99,16 +99,26 @@ final class TownScene: SKScene {
         world.removeAllActions();world.alpha=0.0;world.run(.fadeIn(withDuration:0.18))
     }
     private func makeActor(_ name:String)->SKSpriteNode {let n=SKSpriteNode(texture:texture(name),size:CGSize(width:64,height:86));n.anchorPoint=CGPoint(x:0.5,y:4.0/86.0);world.addChild(n);return n}
-    private func fit(){eye.setScale(town_room()==0 ? max(1.15,850/max(size.width,1)):max(1.0,580/max(size.width,1)))}
+    private func fit(){
+        if let id=talking,let npc=npcs[id] {
+            let a=actor.position,b=npc.position
+            let w=abs(a.x-b.x)+250,h=abs(a.y-b.y)+235
+            eye.removeAllActions()
+            eye.setScale(max(1,max(w/max(size.width,1),h/max(size.height,1))))
+            eye.position=CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2+83)
+        }else{
+            eye.setScale(town_room()==0 ? max(1.15,850/max(size.width,1)):max(1.0,580/max(size.width,1)))
+        }
+    }
     override func didChangeSize(_ oldSize:CGSize){super.didChangeSize(oldSize);if didStart{fit()}}
     func center(){eye.removeAllActions();eye.run(.move(to:CGPoint(x:actor.position.x*0.45,y:actor.position.y*0.35-130),duration:0.28))}
     func speech(_ id:Int?, _ message:String){
         let anchor:SKSpriteNode
         if let id=id {guard let node=npcs[id] else{return};anchor=node} else {anchor=actor}
-        anchor.childNode(withName:"speech")?.removeFromParent()
+        clearSpeech()
         let label=SKLabelNode(fontNamed:"HelveticaNeue-Medium")
-        label.text=message.count>100 ? String(message.prefix(97))+"…" : message
-        label.fontSize=19;label.fontColor=charcoal;label.numberOfLines=0;label.preferredMaxLayoutWidth=220
+        label.text=message.count>64 ? String(message.prefix(61))+"…" : message
+        label.fontSize=17;label.fontColor=charcoal;label.numberOfLines=3;label.preferredMaxLayoutWidth=185
         label.horizontalAlignmentMode = .center;label.verticalAlignmentMode = .center
         let w=max(56,label.frame.width+24),h=max(34,label.frame.height+16)
         let bubble=SKShapeNode(rectOf:CGSize(width:w,height:h),cornerRadius:12)
@@ -119,13 +129,19 @@ final class TownScene: SKScene {
         anchor.addChild(bubble)
         bubble.run(.sequence([.wait(forDuration:7),.fadeOut(withDuration:0.25),.removeFromParent()]))
     }
-    func closeDialogue(){talking=nil;onStatus?("Tap a street tile to walk · Tap a resident to talk")}
+    private func clearSpeech(){
+        actor.childNode(withName:"speech")?.removeFromParent()
+        for node in npcs.values {node.childNode(withName:"speech")?.removeFromParent()}
+    }
+    func closeDialogue(){talking=nil;clearSpeech();fit()
+        if town_room() != 0 {eye.position=CGPoint(x:0,y:-70)}
+        onStatus?("Tap a street tile to walk · Tap a resident to talk")}
     func approach(_ id:Int){
         guard didStart,residents.indices.contains(id),town_npc_visible(Int32(id)) != 0 else{return};portal=nil;talking=nil;targetMark?.removeFromParent();pending=id
         if town_approach(Int32(id))==0 {pending=nil;onStatus?("No route to that resident");return}
         if town_near(Int32(id)) != 0 {open(id)} else {onStatus?("Walking to \(residents[id].name)…")}
     }
-    private func open(_ id:Int){pending=nil;talking=id;targetMark?.removeFromParent();onDialogue?(id)}
+    private func open(_ id:Int){pending=nil;talking=id;targetMark?.removeFromParent();fit();onDialogue?(id)}
     override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?){
         guard didStart,talking==nil,let touch=touches.first else{return};let point=touch.location(in:world)
         for (id,node) in npcs.sorted(by:{$0.value.zPosition>$1.value.zPosition}) {if node.contains(point){approach(id);return}}
@@ -154,75 +170,132 @@ final class TownScene: SKScene {
 final class TownController:UIViewController,UITextFieldDelegate {
     private let sk=SKView(),scene=TownScene()
     private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
-    private let provider:GuffResponseProvider=GuffMock()
-    private let chat=GuffChatStore()
-    private var selected:Int?
-    private var transientTurn:GuffTurn?
+    private let mock=GuffMock(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private var selected:Int?,transientTurn:GuffTurn?,requestTask:Task<Void,Never>?
+    private var fullBottom:NSLayoutConstraint!,chatBottom:NSLayoutConstraint!
+    private var sendButton:UIButton!
     private func button(_ title:String,_ action:Selector)->UIButton{
         let b=UIButton(type:.system);b.setTitle(title,for:.normal);b.tintColor=cream
-        b.titleLabel?.font = .systemFont(ofSize:15,weight:.semibold)
+        b.titleLabel?.font = .systemFont(ofSize:14,weight:.semibold)
         b.addTarget(self,action:action,for:.touchUpInside);return b
     }
     override func viewDidLoad(){
         super.viewDidLoad();view.backgroundColor=charcoal
         sk.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(sk)
-        NSLayoutConstraint.activate([sk.topAnchor.constraint(equalTo:view.topAnchor),sk.bottomAnchor.constraint(equalTo:view.bottomAnchor),sk.leadingAnchor.constraint(equalTo:view.leadingAnchor),sk.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
+        fullBottom=sk.bottomAnchor.constraint(equalTo:view.bottomAnchor)
+        NSLayoutConstraint.activate([sk.topAnchor.constraint(equalTo:view.topAnchor),fullBottom,sk.leadingAnchor.constraint(equalTo:view.leadingAnchor),sk.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
         let hold=UILongPressGestureRecognizer(target:self,action:#selector(returnToTitle(_:)));hold.minimumPressDuration=0.8;hold.cancelsTouchesInView=true;sk.addGestureRecognizer(hold)
         sk.accessibilityCustomActions=[UIAccessibilityCustomAction(name:"Return to title",target:self,selector:#selector(accessibleMenu))]
         speaker.font = .systemFont(ofSize:14,weight:.semibold);speaker.textColor=cream
-        let header=UIStackView(arrangedSubviews:[speaker,button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=12
+        let header=UIStackView(arrangedSubviews:[speaker,button("Link",#selector(configureLink)),button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=10
         speaker.setContentHuggingPriority(.defaultLow,for:.horizontal)
         history.font = .systemFont(ofSize:14);history.textColor=cream;history.backgroundColor=charcoal;history.layer.cornerRadius=8;history.isEditable=false
-        history.heightAnchor.constraint(equalToConstant:142).isActive=true;history.isHidden=true
-        status.font = .systemFont(ofSize:11);status.textColor=cream;status.numberOfLines=0
-        input.font = .systemFont(ofSize:16);input.textColor=charcoal;input.backgroundColor=cream;input.borderStyle = .roundedRect;input.placeholder="Say something…";input.returnKeyType = .send;input.delegate=self;input.autocapitalizationType = .sentences
-        let compose=UIStackView(arrangedSubviews:[input,button("Send",#selector(sendMessage))]);compose.axis = .horizontal;compose.spacing=10
-        panel.axis = .vertical;panel.spacing=7;panel.backgroundColor=forest;panel.layer.cornerRadius=12;panel.layer.borderWidth=1;panel.layer.borderColor=gold.cgColor
-        panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:8,left:10,bottom:8,right:10)
-        let views:[UIView] = [header,history,status,compose]
-        for v in views {panel.addArrangedSubview(v)}
+        history.heightAnchor.constraint(equalToConstant:155).isActive=true;history.isHidden=true
+        status.font = .systemFont(ofSize:10);status.textColor=cream;status.numberOfLines=2
+        input.font = .systemFont(ofSize:16);input.textColor=charcoal;input.backgroundColor=cream;input.borderStyle = .roundedRect
+        input.attributedPlaceholder=NSAttributedString(string:"Say something…",attributes:[.foregroundColor:charcoal.withAlphaComponent(0.6)])
+        input.returnKeyType = .send;input.delegate=self;input.autocapitalizationType = .sentences
+        sendButton=button("Send",#selector(sendMessage))
+        let compose=UIStackView(arrangedSubviews:[input,sendButton]);compose.axis = .horizontal;compose.spacing=10
+        panel.axis = .vertical;panel.spacing=5;panel.backgroundColor=forest;panel.layer.cornerRadius=12;panel.layer.borderWidth=1;panel.layer.borderColor=gold.cgColor
+        panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:6,left:10,bottom:6,right:10)
+        let views:[UIView] = [header,history,status,compose];for v in views{panel.addArrangedSubview(v)}
         panel.translatesAutoresizingMaskIntoConstraints=false;panel.isHidden=true;view.addSubview(panel)
         let safe=view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8),panel.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8),panel.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor,constant:-8),input.heightAnchor.constraint(greaterThanOrEqualToConstant:38)])
+        NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8),panel.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8),panel.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor,constant:-6),input.heightAnchor.constraint(greaterThanOrEqualToConstant:36)])
+        chatBottom=sk.bottomAnchor.constraint(equalTo:panel.topAnchor,constant:-4)
         scene.scaleMode = .resizeFill;scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene)
     }
     private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
+    private var mode:String{link.config==nil ? mock.label : "MODEL LINK · Configured"}
     private func refreshHistory(){
         guard let id=selected else{return}
         var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
         if let turn=transientTurn,turn.resident==residents[id].name{rows.append(turn)}
-        history.text=rows.isEmpty ? "No messages yet." : rows.map{"ETHER: \($0.question)\n\($0.resident): \($0.answer)"}.joined(separator:"\n\n")
+        history.text=rows.isEmpty ? "No messages yet." : rows.map{"ETHER: \($0.question)\n\($0.resident) [\($0.provider ?? "GUFF MOCK")]: \($0.answer)"}.joined(separator:"\n\n")
         if !history.text.isEmpty{history.scrollRangeToVisible(NSRange(location:(history.text as NSString).length-1,length:1))}
     }
     private func show(_ id:Int){
-        selected=id;transientTurn=nil;speaker.text=residents[id].name;status.text=provider.label
+        selected=id;transientTurn=nil;speaker.text=residents[id].name;status.text=mode
         panel.isHidden=false;history.isHidden=true;input.text=""
+        fullBottom.isActive=false;chatBottom.isActive=true
         _ = MemoryStore.shared.encounter(residents[id].name)
         refreshHistory();scene.speech(id,"Hey, Director. What are we working on?")
         input.becomeFirstResponder()
     }
-    @objc private func toggleHistory(){history.isHidden.toggle();refreshHistory()}
+    @objc private func toggleHistory(){
+        history.isHidden.toggle()
+        if !history.isHidden{input.resignFirstResponder()}
+        refreshHistory()
+    }
+    func textFieldDidBeginEditing(_ textField:UITextField){history.isHidden=true}
+    @objc private func configureLink(){
+        guard requestTask==nil else{return}
+        input.resignFirstResponder()
+        let dialog=UIAlertController(title:"Model connection",message:"Optional HTTPS chat-completions endpoint. Sending shares your message, recent turns with this NPC, room name and public repository catalog with the configured host. Private notes stay local. A model server is required; this is not a direct GUFF L28 kernel connection.",preferredStyle:.alert)
+        dialog.addTextField{field in field.placeholder="https://host/v1/chat/completions";field.text=self.link.config?.endpoint.absoluteString;field.keyboardType = .URL;field.autocapitalizationType = .none;field.autocorrectionType = .no}
+        dialog.addTextField{field in field.placeholder="Model identifier";field.text=self.link.config?.model;field.autocapitalizationType = .none;field.autocorrectionType = .no}
+        dialog.addTextField{field in field.placeholder="Bearer token (optional; re-enter)";field.isSecureTextEntry=true;field.autocapitalizationType = .none;field.autocorrectionType = .no}
+        dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
+        dialog.addAction(UIAlertAction(title:"Use offline mock",style:.default){[weak self] _ in
+            guard let self=self else{return}
+            do{try self.link.disable();self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
+        })
+        dialog.addAction(UIAlertAction(title:"Connect",style:.default){[weak self,weak dialog] _ in
+            guard let self=self,let fields=dialog?.textFields,fields.count==3 else{return}
+            guard let c=GuffLinkConfig(endpoint:fields[0].text ?? "",model:fields[1].text ?? "") else{self.status.text="Invalid HTTPS endpoint or model.";return}
+            do{try self.link.save(c,token:fields[2].text ?? "");self.status.text="MODEL LINK · Configured; send to test"}
+            catch{self.status.text=error.localizedDescription}
+        })
+        present(dialog,animated:true)
+    }
+    private func complete(_ id:Int,_ world:Int,_ question:String,_ answer:String,_ source:String){
+        guard selected==id,worldID==world else{return}
+        let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source)
+        let saved=chat.append(world:world,turn:turn);transientTurn=saved ? nil:turn
+        status.text=source+(saved ? (answer.count>64 ? " · Full reply in History":"") : " · Reply not saved")
+        scene.speech(id,answer);refreshHistory()
+    }
     @objc private func sendMessage(){
-        guard let id=selected,let raw=input.text else{return}
+        guard requestTask==nil,let id=selected,let raw=input.text else{return}
         let text=raw.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !text.isEmpty else{return}
         guard text.utf8.count<=2048 else{status.text="Message exceeds 2,048 bytes.";return}
-        let book=MemoryStore.shared.book
-        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(8)).map{$0.text},recent:Array(chat.history(world:worldID).suffix(8)))
-        let name=residents[id].name
-        let answer=provider.respond(resident:name,message:text,context:ctx)
-        let turn=GuffTurn(resident:name,question:text,answer:answer)
-        let saved=chat.append(world:worldID,turn:turn);transientTurn=saved ? nil:turn
-        status.text=saved ? provider.label : "GUFF MOCK · Reply not saved"
-        input.text="";scene.speech(nil,text);scene.speech(id,answer);refreshHistory()
-        // Full responses remain accessible when the short world bubble truncates.
-        if answer.count>100{history.isHidden=false;refreshHistory()}
+        let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
+        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(8)).map{$0.text},recent:Array(chat.history(world:world).suffix(12)))
+        input.text="";scene.speech(nil,text)
+        if let config=link.config {
+            let token:String
+            do{token=try link.token()}catch{input.text=text;status.text=error.localizedDescription;return}
+            status.text="MODEL LINK · Thinking…";sendButton.isEnabled=false
+            requestTask=Task{[weak self] in
+                do{
+                    let answer=try await GuffModelLink.respond(config:config,token:token,resident:name,message:text,context:ctx)
+                    try Task.checkCancellation()
+                    guard let self=self,self.selected==id,self.worldID==world else{return}
+                    self.complete(id,world,text,answer,"MODEL LINK")
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }catch{
+                    guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
+                    self.status.text="MODEL LINK · "+error.localizedDescription
+                    if self.input.text?.isEmpty==true{self.input.text=text}
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }
+            }
+        }else{
+            let answer=mock.respond(resident:name,message:text,context:ctx)
+            complete(id,world,text,answer,mock.label)
+        }
     }
     func textFieldShouldReturn(_ textField:UITextField)->Bool{sendMessage();return false}
-    @objc private func dismissDialogue(){input.resignFirstResponder();panel.isHidden=true;selected=nil;transientTurn=nil;scene.closeDialogue()}
+    private func cancelRequest(){requestTask?.cancel();requestTask=nil;sendButton.isEnabled=true}
+    @objc private func dismissDialogue(){
+        cancelRequest();input.resignFirstResponder();panel.isHidden=true;selected=nil;transientTurn=nil
+        chatBottom.isActive=false;fullBottom.isActive=true;scene.closeDialogue()
+    }
     @objc private func returnToTitle(_ hold:UILongPressGestureRecognizer){if hold.state == .began {openMenu()}}
     @objc private func accessibleMenu()->Bool{openMenu();return true}
-    @objc private func openMenu(){guard let window=view.window else{return};input.resignFirstResponder();sk.presentScene(nil);window.rootViewController=StartController()}
+    @objc private func openMenu(){guard let window=view.window else{return};cancelRequest();input.resignFirstResponder();sk.presentScene(nil);window.rootViewController=StartController()}
     override var prefersStatusBarHidden:Bool{true}
     override var supportedInterfaceOrientations:UIInterfaceOrientationMask{.portrait}
 }
@@ -251,7 +324,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · WHISPER R04",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · LINK R05",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -260,7 +333,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nGUFF MOCK · Offline conversation",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nOffline mock · Optional model connection",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

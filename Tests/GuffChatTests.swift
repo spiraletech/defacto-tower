@@ -8,6 +8,7 @@ import Foundation
         let ctx=GuffContext(room:1,x:2,y:5,visits:3,notes:["Keep floorplan"],recent:[])
         precondition(GuffDirectory.names.count==32 && Set(GuffDirectory.names).count==32)
         precondition(mock.respond(resident:"OP",message:"where are we",context:ctx).contains("EtherTech"))
+        precondition(!mock.respond(resident:"FORM",message:"Yoo",context:ctx).contains("I received your message"))
         precondition(mock.respond(resident:"SAELIS",message:"memory",context:ctx).contains("Keep floorplan"))
         precondition(mock.respond(resident:"OP",message:"repo list",context:ctx).contains("scalpeleq"))
         precondition(mock.respond(resident:"OP",message:"guff",context:ctx).contains("No live inference"))

@@ -5,6 +5,7 @@ struct GuffTurn: Codable, Equatable {
     let resident: String
     let question: String
     let answer: String
+    var provider: String? = nil
 }
 struct GuffContext {
     let room: Int
@@ -57,7 +58,7 @@ struct GuffMock: GuffResponseProvider {
             }
         }
         if follow, let p=prior {return "Our previous question was “\(String(p.question.prefix(160)))”. This mock can retain it, but cannot reason beyond its predefined topic rules. A live model is the next integration."}
-        if topic.contains("hello") || topic=="hi" || topic=="hey" {
+        if ["hi","hey","hello","yo","yoo","yooo","sup","hiya","heyy"].contains(topic.trimmingCharacters(in:.punctuationCharacters)) || topic.contains("hello") {
             return "Hello, Director. We're in \(room). Ask me about the repository directory, memory, GUFF or what to build next."
         }
         return "I received your message. My offline mock supports repository names, room state, memory and development proposals. A live inference provider is required for an open-ended answer."
