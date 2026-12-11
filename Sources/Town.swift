@@ -170,7 +170,8 @@ final class TownScene: SKScene {
 final class TownController:UIViewController,UITextFieldDelegate {
     private let sk=SKView(),scene=TownScene()
     private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
-    private let mock=GuffMock(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private let lexicon=GuffLexicon(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private var useRemote=false // explicit per-session selection; default is local
     private var selected:Int?,transientTurn:GuffTurn?,requestTask:Task<Void,Never>?
     private var fullBottom:NSLayoutConstraint!,chatBottom:NSLayoutConstraint!
     private var sendButton:UIButton!
@@ -187,7 +188,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         let hold=UILongPressGestureRecognizer(target:self,action:#selector(returnToTitle(_:)));hold.minimumPressDuration=0.8;hold.cancelsTouchesInView=true;sk.addGestureRecognizer(hold)
         sk.accessibilityCustomActions=[UIAccessibilityCustomAction(name:"Return to title",target:self,selector:#selector(accessibleMenu))]
         speaker.font = .systemFont(ofSize:14,weight:.semibold);speaker.textColor=cream
-        let header=UIStackView(arrangedSubviews:[speaker,button("Link",#selector(configureLink)),button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=10
+        let header=UIStackView(arrangedSubviews:[speaker,button("Engine",#selector(configureEngine)),button("History",#selector(toggleHistory)),button("Close",#selector(dismissDialogue))]);header.axis = .horizontal;header.spacing=10
         speaker.setContentHuggingPriority(.defaultLow,for:.horizontal)
         history.font = .systemFont(ofSize:14);history.textColor=cream;history.backgroundColor=charcoal;history.layer.cornerRadius=8;history.isEditable=false
         history.heightAnchor.constraint(equalToConstant:155).isActive=true;history.isHidden=true
@@ -207,7 +208,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         scene.scaleMode = .resizeFill;scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene)
     }
     private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
-    private var mode:String{link.config==nil ? mock.label : "MODEL LINK · Configured"}
+    private var mode:String{useRemote && link.config != nil ? "MODEL LINK · Configured" : "GUFF LEXICON · Local"}
     private func refreshHistory(){
         guard let id=selected else{return}
         var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
@@ -229,22 +230,33 @@ final class TownController:UIViewController,UITextFieldDelegate {
         refreshHistory()
     }
     func textFieldDidBeginEditing(_ textField:UITextField){history.isHidden=true}
-    @objc private func configureLink(){
+    @objc private func configureEngine(){
         guard requestTask==nil else{return}
         input.resignFirstResponder()
-        let dialog=UIAlertController(title:"Model connection",message:"Optional HTTPS chat-completions endpoint. Sending shares your message, recent turns with this NPC, room name and public repository catalog with the configured host. Private notes stay local. A model server is required; this is not a direct GUFF L28 kernel connection.",preferredStyle:.alert)
+        let dialog=UIAlertController(title:"GUFF engine",message:"LEXICON generates bounded, rule-based text on this device. No API, key or server is required. Optional external model mode is separate and may have provider costs.",preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:"LEXICON · Local",style:.default){[weak self] _ in
+            self?.useRemote=false;self?.status.text="GUFF LEXICON · Local"
+        })
+        dialog.addAction(UIAlertAction(title:"Configure optional model",style:.default){[weak self] _ in self?.configureLink()})
+        dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
+        present(dialog,animated:true)
+    }
+    private func configureLink(){
+        guard requestTask==nil else{return}
+        input.resignFirstResponder()
+        let dialog=UIAlertController(title:"Model connection",message:"Optional HTTPS chat-completions endpoint. Sending shares your message, recent external-model turns with this NPC, room name and public repository catalog with the configured host. Private notes stay local. A model server is required; this is not a direct GUFF L28 kernel connection.",preferredStyle:.alert)
         dialog.addTextField{field in field.placeholder="https://host/v1/chat/completions";field.text=self.link.config?.endpoint.absoluteString;field.keyboardType = .URL;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addTextField{field in field.placeholder="Model identifier";field.text=self.link.config?.model;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addTextField{field in field.placeholder="Bearer token (optional; re-enter)";field.isSecureTextEntry=true;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
-        dialog.addAction(UIAlertAction(title:"Use offline mock",style:.default){[weak self] _ in
+        dialog.addAction(UIAlertAction(title:"Use local LEXICON",style:.default){[weak self] _ in
             guard let self=self else{return}
-            do{try self.link.disable();self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
+            do{try self.link.disable();self.useRemote=false;self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
         })
         dialog.addAction(UIAlertAction(title:"Connect",style:.default){[weak self,weak dialog] _ in
             guard let self=self,let fields=dialog?.textFields,fields.count==3 else{return}
             guard let c=GuffLinkConfig(endpoint:fields[0].text ?? "",model:fields[1].text ?? "") else{self.status.text="Invalid HTTPS endpoint or model.";return}
-            do{try self.link.save(c,token:fields[2].text ?? "");self.status.text="MODEL LINK · Configured; send to test"}
+            do{try self.link.save(c,token:fields[2].text ?? "");self.useRemote=true;self.status.text="MODEL LINK · Configured; send to test"}
             catch{self.status.text=error.localizedDescription}
         })
         present(dialog,animated:true)
@@ -264,7 +276,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
         let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(8)).map{$0.text},recent:Array(chat.history(world:world).suffix(12)))
         input.text="";scene.speech(nil,text)
-        if let config=link.config {
+        if useRemote,let config=link.config {
             let token:String
             do{token=try link.token()}catch{input.text=text;status.text=error.localizedDescription;return}
             status.text="MODEL LINK · Thinking…";sendButton.isEnabled=false
@@ -283,8 +295,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 }
             }
         }else{
-            let answer=mock.respond(resident:name,message:text,context:ctx)
-            complete(id,world,text,answer,mock.label)
+            let result=lexicon.generate(resident:name,message:text,context:ctx)
+            complete(id,world,text,result.text,GuffLexicon.label)
+            status.text += " · \(result.units) local units"
         }
     }
     func textFieldShouldReturn(_ textField:UITextField)->Bool{sendMessage();return false}
@@ -324,7 +337,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · LINK R05",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · LEXICON R06",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -333,7 +346,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nOffline mock · Optional model connection",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nLocal LEXICON · Optional model connection",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

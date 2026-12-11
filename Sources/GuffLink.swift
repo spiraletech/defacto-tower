@@ -83,7 +83,7 @@ struct GuffModelLink {
         let room=context.room==1 ? "EtherTech" : context.room==2 ? "SafeHouse" : "Main Avenue"
         let instruction="You portray \(resident), the \(role) NPC in myetechxo. Give concise, natural, useful replies and proposals; do not pretend to execute tasks, access files, or browse. The current room is \(room). OP and SAELIS inhabit EtherTech; FORM is outside. Existing rooms are unfurnished. The following public repository names are a snapshot, not live file access: "+GuffDirectory.names.joined(separator:", ")
         var messages=[Message(role:"system",content:instruction)]
-        for turn in context.recent.filter({$0.resident==resident}).suffix(4){
+        for turn in context.recent.filter({$0.resident==resident && $0.provider=="MODEL LINK"}).suffix(4){
             messages.append(Message(role:"user",content:String(turn.question.prefix(500))))
             messages.append(Message(role:"assistant",content:String(turn.answer.prefix(500))))
         }
