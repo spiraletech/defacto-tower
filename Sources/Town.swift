@@ -170,7 +170,8 @@ final class TownScene: SKScene {
 final class TownController:UIViewController,UITextFieldDelegate {
     private let sk=SKView(),scene=TownScene()
     private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
-    private let synapse=GuffSynapse(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private let xeno=GuffXeno(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private var useNeural=true // on-device only; no paid or cloud inference
     private var useRemote=false // explicit per-session selection; default is local
     private var selected:Int?,transientTurn:GuffTurn?,requestTask:Task<Void,Never>?
     private var fullBottom:NSLayoutConstraint!,chatBottom:NSLayoutConstraint!
@@ -208,7 +209,10 @@ final class TownController:UIViewController,UITextFieldDelegate {
         scene.scaleMode = .resizeFill;scene.onDialogue={[weak self] in self?.show($0)};sk.preferredFramesPerSecond=60;sk.ignoresSiblingOrder=true;sk.presentScene(scene)
     }
     private var worldID:Int{MemoryStore.shared.book.current?.id ?? 0}
-    private var mode:String{useRemote && link.config != nil ? "MODEL LINK · Configured" : "GUFF SYNAPSE · Local"}
+    private var mode:String {
+        if useRemote && link.config != nil{return "MODEL LINK · Configured"}
+        return useNeural && GuffOnDevice.available ? "XENO · On-device neural ready" : "XENO · Local rules"
+    }
     private func refreshHistory(){
         guard let id=selected else{return}
         var rows=chat.history(world:worldID).filter{$0.resident==residents[id].name}
@@ -233,9 +237,16 @@ final class TownController:UIViewController,UITextFieldDelegate {
     @objc private func configureEngine(){
         guard requestTask==nil else{return}
         input.resignFirstResponder()
-        let dialog=UIAlertController(title:"GUFF engine",message:"SYNAPSE ranks local topics, retrieves relevant notes and composes bounded text on this device. No API, key or server is required. Optional external model mode is separate and may have provider costs.",preferredStyle:.alert)
-        dialog.addAction(UIAlertAction(title:"SYNAPSE · Local",style:.default){[weak self] _ in
-            self?.useRemote=false;self?.status.text="GUFF SYNAPSE · Local"
+        let ready=GuffOnDevice.available
+        let availability=ready ? "Apple on-device model is ready." : "Apple on-device model is unavailable. Enable Apple Intelligence and allow its model download on a supported iPhone (iOS 26+)."
+        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses our local semantic router and Apple's on-device neural model for open dialogue. No inference API key or server. Local rules remain available; external model mode is separate and optional.",preferredStyle:.alert)
+        dialog.addAction(UIAlertAction(title:"XENO · Hybrid (on-device)",style:.default){[weak self] _ in
+            guard let self=self else{return}
+            self.useRemote=false;self.useNeural=true;self.status.text=self.mode
+        })
+        dialog.addAction(UIAlertAction(title:"XENO · Local rules only",style:.default){[weak self] _ in
+            guard let self=self else{return}
+            self.useRemote=false;self.useNeural=false;self.status.text=self.mode
         })
         dialog.addAction(UIAlertAction(title:"Configure optional model",style:.default){[weak self] _ in self?.configureLink()})
         dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
@@ -249,9 +260,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
         dialog.addTextField{field in field.placeholder="Model identifier";field.text=self.link.config?.model;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addTextField{field in field.placeholder="Bearer token (optional; re-enter)";field.isSecureTextEntry=true;field.autocapitalizationType = .none;field.autocorrectionType = .no}
         dialog.addAction(UIAlertAction(title:"Cancel",style:.cancel))
-        dialog.addAction(UIAlertAction(title:"Use local SYNAPSE",style:.default){[weak self] _ in
+        dialog.addAction(UIAlertAction(title:"Use XENO locally",style:.default){[weak self] _ in
             guard let self=self else{return}
-            do{try self.link.disable();self.useRemote=false;self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
+            do{try self.link.disable();self.useRemote=false;self.useNeural=true;self.status.text=self.mode}catch{self.status.text=error.localizedDescription}
         })
         dialog.addAction(UIAlertAction(title:"Connect",style:.default){[weak self,weak dialog] _ in
             guard let self=self,let fields=dialog?.textFields,fields.count==3 else{return}
@@ -295,9 +306,33 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 }
             }
         }else{
-            let result=synapse.generate(resident:name,message:text,context:ctx)
-            complete(id,world,text,result.text,GuffSynapse.label)
-            status.text = (status.text ?? GuffSynapse.label) + " · \(result.units) units · \(result.evidence.count) topics"
+            let program=xeno.program(text)
+            let ready=useNeural && GuffOnDevice.available
+            // Deterministic fast path for greetings, identity, acknowledgement and status.
+            let direct:[XenoIntent]=[.greeting,.gratitude,.acknowledgement,.social,.identity,.status]
+            if ready && !direct.contains(program.intent) {
+                status.text="XENO · On-device thinking…";sendButton.isEnabled=false
+                requestTask=Task{[weak self] in
+                    do{
+                        let answer=try await GuffOnDevice.respond(resident:name,message:text,context:ctx)
+                        try Task.checkCancellation()
+                        guard let self=self,self.selected==id,self.worldID==world else{return}
+                        self.complete(id,world,text,answer,"XENO · Apple on-device")
+                        self.status.text=(self.status.text ?? "XENO · Apple on-device")+" · \(LexiconUnits.split(answer).count) local units"
+                        self.requestTask=nil;self.sendButton.isEnabled=true
+                    }catch{
+                        guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
+                        let fallback=self.xeno.local(resident:name,message:text,context:ctx,neuralReady:GuffOnDevice.available)
+                        self.complete(id,world,text,fallback.text,"XENO · Rule fallback")
+                        self.status.text="XENO · Neural request failed; local rule reply"
+                        self.requestTask=nil;self.sendButton.isEnabled=true
+                    }
+                }
+            }else{
+                let result=xeno.local(resident:name,message:text,context:ctx,neuralReady:ready)
+                complete(id,world,text,result.text,result.source)
+                status.text=(status.text ?? result.source)+" · \(result.units) units"
+            }
         }
     }
     func textFieldShouldReturn(_ textField:UITextField)->Bool{sendMessage();return false}
@@ -337,7 +372,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · SYNAPSE R07.1",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · XENO R08",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -346,7 +381,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nLocal SYNAPSE · Optional model connection",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nXENO · Local hybrid intelligence",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}
