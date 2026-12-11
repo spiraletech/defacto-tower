@@ -24,6 +24,33 @@ final class TownScene: SKScene {
     private var pending:Int?; private var talking:Int?; private var didStart=false
     private var targetMark:SKShapeNode?
     private var portal:Int? // 1 EtherTech, 2 SafeHouse, 0 exit
+    private var lighting:WorldPreview = .original
+    private var originalFills:[ObjectIdentifier:UIColor]=[:]
+    func previewLighting(_ value:WorldPreview)->Bool{
+        guard didStart else{return false}
+        lighting=value;applyLighting();return true
+    }
+    private func applyLighting(){
+        let tint:UIColor
+        let amount:CGFloat
+        switch lighting{
+        case .original:tint = .white;amount=0
+        case .dusk:tint=UIColor(red:0.69,green:0.34,blue:0.35,alpha:1);amount=0.26
+        case .moonlight:tint=UIColor(red:0.22,green:0.35,blue:0.58,alpha:1);amount=0.40
+        }
+        for node in scenery{node.color=tint;node.colorBlendFactor=amount}
+        var tr:CGFloat=0,tg:CGFloat=0,tb:CGFloat=0,ta:CGFloat=0
+        guard tint.getRed(&tr,green:&tg,blue:&tb,alpha:&ta) else{return}
+        for case let node as SKShapeNode in world.children where node.zPosition < 0{
+            let id=ObjectIdentifier(node)
+            let base=originalFills[id] ?? node.fillColor
+            originalFills[id]=base
+            var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0
+            if base.getRed(&r,green:&g,blue:&b,alpha:&a){
+                node.fillColor=UIColor(red:r*(1-amount)+tr*amount,green:g*(1-amount)+tg*amount,blue:b*(1-amount)+tb*amount,alpha:a)
+            }
+        }
+    }
     var onDialogue:((Int)->Void)?; var onStatus:((String)->Void)?
     private func p(_ x:Int32,_ y:Int32)->CGPoint { CGPoint(x:CGFloat(x-y)*44,y:-CGFloat(x+y)*22) }
     private func place(_ node:SKSpriteNode,_ x:Int32,_ y:Int32, animate:Bool){
@@ -41,16 +68,16 @@ final class TownScene: SKScene {
     }
     private func saveLocation(){_ = MemoryStore.shared.location(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()))}
     private func renderWorld(){
-        world.removeAllChildren();npcs.removeAll();scenery.removeAll();targetMark=nil;pending=nil;portal=nil;talking=nil;motion=0;patrol=0
+        world.removeAllChildren();npcs.removeAll();scenery.removeAll();originalFills.removeAll();targetMark=nil;pending=nil;portal=nil;talking=nil;motion=0;patrol=0
         if town_room()==0 {
-            let map=SKSpriteNode(texture:texture("ground"),size:CGSize(width:1100,height:840));map.position=CGPoint(x:0,y:-145);map.zPosition = -100;world.addChild(map)
+            let map=SKSpriteNode(texture:texture("ground"),size:CGSize(width:1100,height:840));map.position=CGPoint(x:0,y:-145);map.zPosition = -100;world.addChild(map);scenery.append(map)
             if let url=Bundle.main.url(forResource:"scenery",withExtension:"json"),let data=try? Data(contentsOf:url),let items=try? JSONDecoder().decode([Scenery].self,from:data){
                 for item in items {let t=texture(item.name);let n=SKSpriteNode(texture:t);n.size=t.size();n.position=CGPoint(x:CGFloat(item.x),y:CGFloat(item.y));n.zPosition=CGFloat(item.depth)*10;world.addChild(n);scenery.append(n)}
             }
         } else {drawRoom()}
         for i in residents.indices where town_npc_visible(Int32(i)) != 0 {let n=makeActor(residents[i].asset);place(n,town_npc_x(Int32(i)),town_npc_y(Int32(i)),animate:false);npcs[i]=n}
         actor=makeActor("director");place(actor,town_x(),town_y(),animate:false)
-        fit();eye.removeAllActions()
+        applyLighting();fit();eye.removeAllActions()
         eye.position = town_room()==0 ? CGPoint(x:actor.position.x*0.35,y:-165) : CGPoint(x:0,y:-70)
         onStatus?(town_room()==0 ? "Tap a door to enter" : "Tap the threshold to leave")
     }
@@ -287,6 +314,12 @@ final class TownController:UIViewController,UITextFieldDelegate {
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
         let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world))
         input.text="";scene.speech(nil,text)
+        if let preview=GuffGrounding.preview(text){
+            GuffOnDevice.reset(world:world,resident:name)
+            let applied=scene.previewLighting(preview)
+            complete(id,world,text,applied ? (preview == .original ? "Original lighting restored." : "I've applied a temporary \(preview.rawValue) lighting preview. Say restore original lighting to undo it.") : "I couldn't apply the lighting preview.","WORK · World preview")
+            return
+        }
         let action=GuffResonance.action(text)
         switch action {
         case .saveNote(let note):
@@ -354,21 +387,23 @@ final class TownController:UIViewController,UITextFieldDelegate {
                         let answer=try await GuffOnDevice.respond(world:world,resident:name,message:text,context:ctx)
                         try Task.checkCancellation()
                         guard let self=self,self.selected==id,self.worldID==world else{return}
-                        self.complete(id,world,text,answer,"XENO · Apple on-device")
+                        self.complete(id,world,text,answer,"PRISM · Neural")
                         self.status.text=answer.count>64 ? "Full reply in History" : "Ready"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }catch{
                         guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
-                        let fallback=self.xeno.local(resident:name,message:text,context:ctx,neuralReady:GuffOnDevice.available)
-                        self.complete(id,world,text,fallback.text,"XENO · Rule fallback")
+                        let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
+                        let fallback=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:GuffOnDevice.available)
+                        self.complete(id,world,text,fallback,"XENO · Rule fallback")
                         self.status.text="Limited reply"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }
                 }
             }else{
-                let result=xeno.local(resident:name,message:text,context:ctx,neuralReady:ready)
-                complete(id,world,text,result.text,result.source)
-                status.text=result.text.count>64 ? "Full reply in History" : "Ready"
+                let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
+                let reply=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:ready)
+                complete(id,world,text,reply,"XENO · Grounded rules")
+                status.text=reply.count>64 ? "Full reply in History" : "Ready"
             }
         }
     }
@@ -409,7 +444,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · RESONANCE R09",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · PRISM R10",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -418,7 +453,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nRESONANCE · Connected text dialogue",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nPRISM · Grounded intelligence",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}
