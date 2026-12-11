@@ -20,10 +20,16 @@ struct SynapseLeech {
         let words=content(query)
         let pool=Array(notes.suffix(200))
         let offset=notes.count-pool.count
-        let ranked=pool.enumerated().map { i,n in
-            (index:i+offset,score:content(n).intersection(words).count)
-        }.filter{$0.score>0}.sorted{a,b in a.score==b.score ? a.index>b.index:a.score>b.score}
-        return ranked.first?.index
+        var bestIndex: Int? = nil
+        var bestScore = 0
+        for (i, note) in pool.enumerated() {
+            let score = content(note).intersection(words).count
+            if score > 0 && score >= bestScore {
+                bestScore = score
+                bestIndex = i + offset
+            }
+        }
+        return bestIndex
     }
     static func prior(resident:String,turns:[GuffTurn],lexicon:GuffLexicon)->String? {
         let follow:Set<String>=["continue","more","why","go on","elaborate","keep going"]

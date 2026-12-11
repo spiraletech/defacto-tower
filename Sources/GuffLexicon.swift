@@ -46,9 +46,22 @@ struct GuffLexicon {
     func rankedTopics(_ text:String)->[(name:String,score:Int)] {
         let normalized=text.lowercased()
         let words=LexiconUnits.words(normalized)
-        return Self.rules.enumerated().map { index,rule in
-            (index,rule.name,words.intersection(rule.words).count*2 + rule.phrases.filter{normalized.contains($0)}.count*3)
-        }.sorted { a,b in a.2 == b.2 ? a.0 < b.0 : a.2 > b.2 }.map { (name:$0.1,score:$0.2) }
+        var rows: [(index: Int, name: String, score: Int)] = []
+        for (index, rule) in Self.rules.enumerated() {
+            let keywordScore: Int = words.intersection(rule.words).count * 2
+            var phraseScore = 0
+            for phrase in rule.phrases {
+                if normalized.contains(phrase) { phraseScore += 3 }
+            }
+            rows.append((index: index, name: rule.name, score: keywordScore + phraseScore))
+        }
+        rows.sort { a, b in
+            if a.score == b.score { return a.index < b.index }
+            return a.score > b.score
+        }
+        var result: [(name: String, score: Int)] = []
+        for row in rows { result.append((name: row.name, score: row.score)) }
+        return result
     }
     private func classify(_ text:String)->(String,Int) {
         let normalized=text.lowercased()
@@ -80,8 +93,17 @@ struct GuffLexicon {
         let follow=Self.followups.contains(clean.lowercased())
         let previous=recent.reversed().first{!Self.followups.contains($0.question.lowercased()) && classify($0.question).1>=Self.threshold}
         let effective=follow ? (previous?.question ?? clean):clean
-        let ranked=rankedTopics(effective)
-        let (topic,score)=forcedTopic.flatMap{ t in ranked.first(where:{$0.name==t && $0.score>=Self.threshold}).map{($0.name,$0.score)} } ?? classify(effective)
+        let ranked = rankedTopics(effective)
+        var selection: (String, Int) = classify(effective)
+        if let forced = forcedTopic {
+            for entry in ranked {
+                if entry.name == forced && entry.score >= Self.threshold {
+                    selection = (entry.name, entry.score)
+                    break
+                }
+            }
+        }
+        let (topic, score) = selection
         let name=resident=="OP" ? "OP" : resident=="SAELIS" ? "SAELIS":"FORM"
         let room=context.room==1 ? "EtherTech":context.room==2 ? "SafeHouse":"Main Avenue"
         let seed=name+"|"+effective.lowercased()
