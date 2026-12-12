@@ -24,6 +24,11 @@ import Foundation
         precondition(GuffCortex.request("research bugs in transformers",context:ctx) == .dialogue)
         let state=GuffCortex.state(resident:"FORM",context:ctx)
         precondition(state.objective=="Design a warmer town palette" && state.lighting=="dusk" && state.receipts.count==1)
+        var memoryContext=ctx
+        memoryContext.residentObjective="Preserve the roof"
+        memoryContext.residentMemory=["#1 Ether correction: Keep terracotta"]
+        let memoryPrompt=GuffCortex.prompt(frame:frame,context:memoryContext)
+        precondition(memoryPrompt.contains("Preserve the roof") && memoryPrompt.contains("Keep terracotta"))
         let prompt=GuffCortex.prompt(frame:frame,context:ctx)
         precondition(!prompt.contains("PRIVATE OTHER FOCUS") && !prompt.contains(bad))
         precondition(GuffCortex.direct(resident:"FORM",message:"what have you done",context:ctx)!.contains("dusk"))

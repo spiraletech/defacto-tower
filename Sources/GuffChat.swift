@@ -15,6 +15,9 @@ struct GuffContext {
     let notes: [String]
     let recent: [GuffTurn]
     var lighting: String = "original"
+    // Local resident context. Remote transport deliberately does not serialize these fields.
+    var residentObjective: String? = nil
+    var residentMemory: [String] = []
 }
 protocol GuffResponseProvider {
     var label: String { get }

@@ -248,6 +248,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
     private let sk=SKView(),scene=TownScene()
     private let panel=UIStackView(),speaker=UILabel(),input=UITextField(),history=UITextView(),status=UILabel()
     private let xeno=GuffXeno(),link=GuffLinkSettings.shared,chat=GuffChatStore()
+    private let mind=GuffMindStore()
     private var useNeural=true // on-device only; no paid or cloud inference
     private var useRemote=false // explicit per-session selection; default is local
     private var selected:Int?,transientTurn:GuffTurn?,requestTask:Task<Void,Never>?
@@ -317,7 +318,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         input.resignFirstResponder()
         let ready=GuffOnDevice.available
         let availability=ready ? "Neural backend: Apple Foundation Models, available." : "Neural backend unavailable. Apple Intelligence and iOS 26+ are required for hybrid mode."
-        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses XENO and the local neural backend. Explicit research sends the requested public query to Wikipedia, Crossref scholarly metadata, Hugging Face model search or checks known public GitHub repositories; private notes and chat history are not sent to those sources. Model Link is optional. No voice input.",preferredStyle:.alert)
+        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses XENO and the local neural backend. Explicit research sends the requested public query to Wikipedia, Crossref scholarly metadata, Hugging Face model search or checks known public GitHub repositories; private notes, resident memory and chat history are not sent to those sources. Model Link is optional and does not receive resident memory. No voice input.",preferredStyle:.alert)
         dialog.addAction(UIAlertAction(title:"XENO · Hybrid",style:.default){[weak self] _ in
             guard let self=self else{return}
             self.useRemote=false;self.useNeural=true;self.status.text=self.mode
@@ -354,7 +355,8 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard selected==id,worldID==world else{return}
         let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source)
         let saved=chat.append(world:world,turn:turn);transientTurn=saved ? nil:turn
-        status.text=saved ? "Tap speech bubble to continue long replies" : "Reply not saved"
+        let memorySaved=mind.observe(world:world,turn:turn)
+        status.text = !saved ? "Reply not saved" : !memorySaved ? "Resident memory unavailable or full" : "Tap speech bubble to continue long replies"
         scene.speech(id,answer);refreshHistory()
     }
     @objc private func sendMessage(){
@@ -363,8 +365,17 @@ final class TownController:UIViewController,UITextFieldDelegate {
         guard !text.isEmpty else{return}
         guard text.utf8.count<=2048 else{status.text="Message exceeds 2,048 bytes.";return}
         let book=MemoryStore.shared.book,world=worldID,name=residents[id].name
-        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:chat.history(world:world),lighting:scene.lightingName)
+        let history=chat.history(world:world)
+        let memoryReady=mind.prepare(world:world,legacy:history)
+        let snapshot=memoryReady ? mind.snapshot(world:world,resident:name,query:text):nil
+        let ctx=GuffContext(room:Int(town_room()),x:Int(town_x()),y:Int(town_y()),visits:book.current?.visits ?? 0,notes:Array(book.notes.suffix(200)).map{$0.text},recent:history,lighting:scene.lightingName,residentObjective:snapshot?.goal,residentMemory:snapshot?.context ?? [])
         input.text="";scene.speech(nil,text)
+        if let command=GuffMindStore.command(text){
+            let result=mind.execute(world:world,resident:name,command:command)
+            complete(id,world,text,result.0,result.1 ? "MIND · Local":"MIND · Failed")
+            if !result.1{status.text="Resident memory action failed"}
+            return
+        }
         if let preview=GuffGrounding.preview(text){
             GuffOnDevice.reset(world:world,resident:name)
             let applied=scene.previewLighting(preview)
@@ -394,12 +405,12 @@ final class TownController:UIViewController,UITextFieldDelegate {
                     guard let self=self,self.selected==id,self.worldID==world else{return}
                     self.complete(id,world,text,bundle.report(synthesis:synthesis),"WORK · Research")
                     self.history.isHidden=false;self.input.resignFirstResponder();self.refreshHistory()
-                    self.status.text="Research sources in History"
+                    if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Research sources in History"}
                     self.requestTask=nil;self.sendButton.isEnabled=true
                 }catch{
                     guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
                     self.complete(id,world,text,"I couldn't verify a relevant source. "+error.localizedDescription,"WORK · Research failed")
-                    self.status.text="Research failed"
+                    if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Research failed"}
                     self.requestTask=nil;self.sendButton.isEnabled=true
                 }
             }
@@ -414,12 +425,12 @@ final class TownController:UIViewController,UITextFieldDelegate {
                     guard let self=self,self.selected==id,self.worldID==world else{return}
                     self.complete(id,world,text,receipt.reply,"WORK · Research")
                     self.history.isHidden=false;self.input.resignFirstResponder();self.refreshHistory()
-                    self.status.text="Research complete · Source in History"
+                    if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Research complete · Source in History"}
                     self.requestTask=nil;self.sendButton.isEnabled=true
                 }catch{
                     guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
                     self.complete(id,world,text,"I couldn't retrieve that source. "+error.localizedDescription,"WORK · Research failed")
-                    self.status.text="Research failed"
+                    if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Research failed"}
                     self.requestTask=nil;self.sendButton.isEnabled=true
                 }
             }
@@ -470,14 +481,13 @@ final class TownController:UIViewController,UITextFieldDelegate {
                         try Task.checkCancellation()
                         guard let self=self,self.selected==id,self.worldID==world else{return}
                         self.complete(id,world,text,answer,"CORTEX · Neural")
-                        self.status.text="Tap speech bubble to continue long replies"
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }catch{
                         guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
                         let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
                         let fallback=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:GuffOnDevice.available)
                         self.complete(id,world,text,fallback,"XENO · Rule fallback")
-                        self.status.text="Limited reply"
+                        if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Limited reply"}
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }
                 }
@@ -485,7 +495,6 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
                 let reply=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:ready)
                 complete(id,world,text,reply,"XENO · Grounded rules")
-                status.text="Tap speech bubble to continue long replies"
             }
         }
     }
@@ -526,7 +535,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · R12",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · R13",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -535,7 +544,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nSpiralOS · Research integration",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nSpiralOS · Persistent resident intelligence",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}
