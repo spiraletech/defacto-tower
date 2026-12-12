@@ -63,8 +63,9 @@ struct CortexPlan {
         if #available(iOS 26.0, macOS 26.0, *){
             guard SystemLanguageModel.default.isAvailable else{throw GuffOnDeviceError.unavailable}
             let frame=GuffGrounding.frame(resident:resident,message:message,context:context)
+            let banter=GuffBanter.kind(message)
             var plan:String?
-            if [.question,.proposal,.continuation,.correction].contains(frame.act){
+            if banter==nil && [.question,.proposal,.continuation,.correction].contains(frame.act){
                 do{
                     let parser=LanguageModelSession(model:SystemLanguageModel.default,instructions:"Interpret the latest request from Ether. Resolve references using supplied context. Return a concise goal, referent and response objective. Do not answer, execute tools or invent evidence.")
                     let response=try await parser.respond(to:GuffCortex.prompt(frame:frame,context:context),generating:CortexPlan.self,options:GenerationOptions(temperature:0.2,maximumResponseTokens:144))
@@ -75,10 +76,10 @@ struct CortexPlan {
                     }
                 }catch{try Task.checkCancellation()}
             }
-            let settings=GenerationOptions(temperature:0.55,maximumResponseTokens:384)
+            let settings=GenerationOptions(temperature:banter == nil ? 0.55:0.75,maximumResponseTokens:banter == nil ? 384:128)
             var repair:String?
             for attempt in 0..<2{
-                let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:GuffGrounding.profile(resident)+" Be specific, expressive and responsive to the actual request. Avoid filler and repeated greetings. Keep social turns brief; give useful detail for technical or creative work.")
+                let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:GuffGrounding.profile(resident)+" "+GuffBanter.style(resident)+" Be specific, expressive and responsive to the actual request. Avoid filler and repeated greetings. Keep social turns brief; give useful detail for technical or creative work.")
                 let prompt=GuffCortex.prompt(frame:frame,context:context,plan:plan,repair:repair)
                 do{
                     let response=try await session.respond(to:prompt,generating:GroundedDraft.self,options:settings)

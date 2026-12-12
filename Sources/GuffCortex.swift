@@ -12,7 +12,7 @@ struct CortexState {
 }
 enum CortexRequest:Equatable { case status, issues, activity, dialogue }
 enum GuffCortex {
-    static let release="R13"
+    static let release="R13.1"
     static let issues=[
         "R11 device feedback: broad research requests returned unrelated encyclopedia extracts.",
         "R10 device feedback: speech bubbles truncated long messages.",
@@ -107,7 +107,7 @@ enum GuffCortex {
         }
         for turn in context.recent.filter({$0.resident==frame.listener && $0.provider != "MODEL LINK"}).suffix(3){
             lines.append("Earlier Ether turn: "+String(turn.question.prefix(140)))
-            if ["PRISM · Neural","CORTEX · Neural"].contains(turn.provider ?? "") &&
+            if ["PRISM · Neural","CORTEX · Neural","BANTER · Local"].contains(turn.provider ?? "") &&
                 !unsupportedWork(turn.answer) && !GuffGrounding.identityDrift(turn.answer,resident:frame.listener) {
                 lines.append("Earlier \(frame.listener) reply (not proof): "+String(turn.answer.prefix(200)))
             }

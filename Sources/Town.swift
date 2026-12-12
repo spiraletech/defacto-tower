@@ -440,7 +440,8 @@ final class TownController:UIViewController,UITextFieldDelegate {
         if let report=GuffCortex.direct(resident:name,message:text,context:ctx){
             complete(id,world,text,report,"CORTEX · Report");return
         }
-        if let direct=GuffResonance.immediate(resident:name,message:text,context:ctx){
+        let banter=GuffBanter.kind(text)
+        if banter==nil,let direct=GuffResonance.immediate(resident:name,message:text,context:ctx){
             complete(id,world,text,direct,"XENO · Dialogue")
             return
         }
@@ -473,7 +474,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
                 let answer=ready ? "Conversation is available, and I can look up public sources when you ask. What should we test next?" : "I can look up public sources when you ask. Open-ended dialogue is limited right now."
                 complete(id,world,text,answer,"XENO · Status");return
             }
-            if ready && !direct.contains(program.intent) {
+            if ready && (banter != nil || !direct.contains(program.intent)) {
                 status.text="Thinking…";sendButton.isEnabled=false
                 requestTask=Task{[weak self] in
                     do{
@@ -485,16 +486,16 @@ final class TownController:UIViewController,UITextFieldDelegate {
                     }catch{
                         guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
                         let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
-                        let fallback=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:GuffOnDevice.available)
-                        self.complete(id,world,text,fallback,"XENO · Rule fallback")
+                        let fallback=banter.map{GuffBanter.fallback(resident:name,kind:$0,context:ctx)} ?? GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:GuffOnDevice.available)
+                        self.complete(id,world,text,fallback,banter != nil ? "BANTER · Local":"XENO · Rule fallback")
                         if self.status.text != "Resident memory unavailable or full" && self.status.text != "Reply not saved"{self.status.text="Limited reply"}
                         self.requestTask=nil;self.sendButton.isEnabled=true
                     }
                 }
             }else{
                 let frame=GuffGrounding.frame(resident:name,message:text,context:ctx)
-                let reply=GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:ready)
-                complete(id,world,text,reply,"XENO · Grounded rules")
+                let reply=banter.map{GuffBanter.fallback(resident:name,kind:$0,context:ctx)} ?? GuffGrounding.fallback(frame:frame,context:ctx,neuralReady:ready)
+                complete(id,world,text,reply,banter != nil ? "BANTER · Local":"XENO · Grounded rules")
             }
         }
     }
@@ -535,7 +536,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · R13",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · R13.1",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
