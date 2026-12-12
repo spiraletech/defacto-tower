@@ -275,7 +275,8 @@ final class TownController:UIViewController,UITextFieldDelegate {
         input.attributedPlaceholder=NSAttributedString(string:"Say something…",attributes:[.foregroundColor:charcoal.withAlphaComponent(0.6)])
         input.returnKeyType = .send;input.delegate=self;input.autocapitalizationType = .sentences
         sendButton=button("Send",#selector(sendMessage))
-        let compose=UIStackView(arrangedSubviews:[input,sendButton]);compose.axis = .horizontal;compose.spacing=10
+        let compose=UIStackView(arrangedSubviews:[input,sendButton]);compose.axis = .horizontal;compose.spacing=10;compose.distribution = .fill
+        input.setContentHuggingPriority(.defaultLow,for:.horizontal);sendButton.setContentHuggingPriority(.required,for:.horizontal);sendButton.setContentCompressionResistancePriority(.required,for:.horizontal)
         panel.axis = .vertical;panel.spacing=5;panel.backgroundColor=forest;panel.layer.cornerRadius=12;panel.layer.borderWidth=1;panel.layer.borderColor=gold.cgColor
         panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:6,left:10,bottom:6,right:10)
         let views:[UIView] = [header,history,status,compose];for v in views{panel.addArrangedSubview(v)}
@@ -316,7 +317,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         input.resignFirstResponder()
         let ready=GuffOnDevice.available
         let availability=ready ? "Neural backend: Apple Foundation Models, available." : "Neural backend unavailable. Apple Intelligence and iOS 26+ are required for hybrid mode."
-        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses XENO and the local neural backend. Explicit research sends the requested public query to Wikipedia, Hugging Face model search or checks known public GitHub repositories; private notes and chat history are not sent to those sources. Model Link is optional. No voice input.",preferredStyle:.alert)
+        let dialog=UIAlertController(title:"XENO engine",message:"\(availability) Hybrid mode uses XENO and the local neural backend. Explicit research sends the requested public query to Wikipedia, Crossref scholarly metadata, Hugging Face model search or checks known public GitHub repositories; private notes and chat history are not sent to those sources. Model Link is optional. No voice input.",preferredStyle:.alert)
         dialog.addAction(UIAlertAction(title:"XENO · Hybrid",style:.default){[weak self] _ in
             guard let self=self else{return}
             self.useRemote=false;self.useNeural=true;self.status.text=self.mode
@@ -377,7 +378,33 @@ final class TownController:UIViewController,UITextFieldDelegate {
             let saved=MemoryStore.shared.addNote(note)
             complete(id,world,text,saved ? "Saved that to our archive. It remains a note, not approved canon." : "I couldn't save that note. Check the archive limit and note length (500 characters).",saved ? "WORK · Archive":"WORK · Archive failed")
             return
-        case .research,.repository,.modelSearch:
+        case .research(let topic):
+            let plan:ResearchPlan
+            do{plan=try ResearchPlan.resolve(topic,context:ctx)}catch{
+                complete(id,world,text,error.localizedDescription,"WORK · Research failed");return
+            }
+            let localSynthesis=useNeural && !useRemote && GuffOnDevice.available
+            status.text="Researching…";sendButton.isEnabled=false
+            requestTask=Task{[weak self] in
+                do{
+                    let bundle=try await GuffResearch.investigate(plan)
+                    try Task.checkCancellation()
+                    let synthesis=localSynthesis ? try await GuffOnDevice.synthesizeResearch(bundle,resident:name) : nil
+                    try Task.checkCancellation()
+                    guard let self=self,self.selected==id,self.worldID==world else{return}
+                    self.complete(id,world,text,bundle.report(synthesis:synthesis),"WORK · Research")
+                    self.history.isHidden=false;self.input.resignFirstResponder();self.refreshHistory()
+                    self.status.text="Research sources in History"
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }catch{
+                    guard !Task.isCancelled,let self=self,self.selected==id,self.worldID==world else{return}
+                    self.complete(id,world,text,"I couldn't verify a relevant source. "+error.localizedDescription,"WORK · Research failed")
+                    self.status.text="Research failed"
+                    self.requestTask=nil;self.sendButton.isEnabled=true
+                }
+            }
+            return
+        case .repository,.modelSearch:
             GuffOnDevice.reset(world:world,resident:name)
             status.text="Researching…";sendButton.isEnabled=false
             requestTask=Task{[weak self] in
@@ -499,7 +526,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · CORTEX R11",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · R12",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)
@@ -508,7 +535,7 @@ final class StartController:UIViewController {
         stack.addArrangedSubview(resumeButton);stack.addArrangedSubview(newButton);stack.addArrangedSubview(archive)
         summary.font=serif(13);summary.textColor=cream;summary.numberOfLines=0;summary.textAlignment = .center
         stack.addArrangedSubview(summary)
-        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nCORTEX · Resident intelligence",11))
+        stack.addArrangedSubview(titleLabel("LOCAL WORLD · PRIVATE SAVE\nSpiralOS · Research integration",11))
         refresh()
     }
     override func viewWillAppear(_ animated:Bool){super.viewWillAppear(animated);refresh()}

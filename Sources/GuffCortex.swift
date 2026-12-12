@@ -12,8 +12,9 @@ struct CortexState {
 }
 enum CortexRequest:Equatable { case status, issues, activity, dialogue }
 enum GuffCortex {
-    static let release="CORTEX R11"
+    static let release="R12"
     static let issues=[
+        "R11 device feedback: broad research requests returned unrelated encyclopedia extracts.",
         "R10 device feedback: speech bubbles truncated long messages.",
         "R10 device feedback: FORM repeated an almost identical system update when asked which bugs existed.",
         "R10 device feedback: FORM claimed ongoing work without a corresponding work receipt.",
@@ -56,9 +57,9 @@ enum GuffCortex {
         switch request(message,context:context){
         case .status:
             let focus=resident=="FORM" ? "My focus is the world's appearance and how our dialogue feels." : resident=="SAELIS" ? "My focus is preserving the evidence and our decisions." : "My focus is engineering and regression tests."
-            return "\(release) adds full speech pages and stronger response checks for invented work and repeated wording. \(focus) Internet lookup, archive saves and reversible lighting previews are available. The new behavior still needs your device test."
+            return "\(release) adds research planning, ranked source retrieval and local synthesis, while retaining speech pages and response checks. \(focus) Internet lookup, archive saves and reversible lighting previews are available. The new behavior still needs your device test."
         case .issues:
-            return "Here are the actual reported issues, Ether:\n"+s.knownIssues.enumerated().map{"\($0.offset+1). \($0.element)"}.joined(separator:"\n")+"\nR11 targets the first three; I don't have new physical test results yet."
+            return "Here are the actual reported issues, Ether:\n"+s.knownIssues.enumerated().map{"\($0.offset+1). \($0.element)"}.joined(separator:"\n")+"\nR12 targets research relevance; earlier corrections remain. I don't have new physical test results yet."
         case .activity:
             if s.receipts.isEmpty{return "I haven't completed any recorded work in this conversation yet, Ether. My current focus is \(s.role). I can research a public topic, save an archive note or preview the lighting when you ask."}
             return "Here's my recorded work, Ether:\n"+s.receipts.map{"• \(String($0.question.prefix(120))) — \(String($0.answer.prefix(160)))"}.joined(separator:"\n")+"\nI haven't been running tasks in the background."

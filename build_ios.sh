@@ -14,5 +14,5 @@ file "$APP/DefactoTown"
 xcrun lipo "$APP/DefactoTown" -verify_arch arm64
 plutil -lint "$APP/Info.plist"
 xcrun vtool -show-build "$APP/DefactoTown"
-(cd build && rm -f MYETECHXO_CORTEX_R11_unsigned.ipa && zip -qr MYETECHXO_CORTEX_R11_unsigned.ipa Payload)
-unzip -t build/MYETECHXO_CORTEX_R11_unsigned.ipa
+(cd build && rm -f MYETECHXO_R12_unsigned.ipa && zip -qr MYETECHXO_R12_unsigned.ipa Payload)
+unzip -t build/MYETECHXO_R12_unsigned.ipa
