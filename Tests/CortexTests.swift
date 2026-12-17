@@ -7,6 +7,7 @@ import Foundation
                     GuffTurn(resident:"FORM",question:"Design a warmer town palette",answer:"Try warm light",provider:"PRISM · Neural"),
                     GuffTurn(resident:"FORM",question:"preview dusk lighting",answer:"Applied temporary dusk preview.",provider:"WORK · World preview")]
         let ctx=GuffContext(room:0,x:3,y:4,visits:2,notes:[],recent:recent,lighting:"dusk")
+        precondition(GuffCortex.direct(resident:"OP",message:"Updates about the system",context:ctx)?.hasPrefix("R14 ") == true)
         precondition(GuffCortex.request("Updates about the system",context:ctx) == .status)
         for q in ["What bugs","Which issues are left?","Any defects?","What is broken?"]{
             let answer=GuffCortex.direct(resident:"FORM",message:q,context:ctx)
