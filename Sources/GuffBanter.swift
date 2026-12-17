@@ -47,6 +47,14 @@ enum GuffBanter {
         case (_, .joke):lines=["EtherTech has a whole design department and not a single damn chair. That's minimalist luxury.","I call this architectural style 'the furniture is in a future update.'","The snack stand is the only business here with a working interior design budget."]
         }
         let recent=context.recent.filter{$0.resident==resident}.suffix(12)
-        return lines.first(where:{line in !recent.contains(where:{$0.answer==line})}) ?? lines[recent.count % lines.count]
+        // Prefer unused lines, then the least recently heard one.
+        var order = lines
+        for turn in recent {
+            if let index = order.firstIndex(of:turn.answer) {
+                let used = order.remove(at:index)
+                order.append(used)
+            }
+        }
+        return order[0]
     }
 }

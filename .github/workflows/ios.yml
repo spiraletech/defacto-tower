@@ -2,7 +2,7 @@ name: Native iPhone build
 on:
   workflow_dispatch:
   push:
-    branches: [native/soul-r02-memory]
+    branches: [native/soul-r02-memory, native/r14-guff-social]
 permissions:
   contents: read
 jobs:
@@ -79,15 +79,15 @@ jobs:
           /tmp/mind-test
       - name: Verify resident banter routing
         run: |
-          swiftc -O Sources/GuffChat.swift Sources/GuffBanter.swift Tests/BanterTests.swift -o /tmp/banter-test
+          swiftc -O Sources/GuffChat.swift Sources/GuffBanter.swift Sources/GuffSocial.swift Tests/BanterTests.swift -o /tmp/banter-test
           /tmp/banter-test
       - name: Compile native ARM64 and package IPA
         run: bash build_ios.sh
       - name: FEATHER package gate
         run: |
-          python -c "from pathlib import Path; p=Path('build/MYETECHXO_R13_1_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
+          python -c "from pathlib import Path; p=Path('build/MYETECHXO_R14_unsigned.ipa'); n=p.stat().st_size; print(f'IPA: {n} bytes / 1048576 byte gate'); assert n <= 1048576"
       - uses: actions/upload-artifact@v4
         with:
-          name: MYETECHXO_R13_1_iPhone
-          path: build/MYETECHXO_R13_1_unsigned.ipa
+          name: MYETECHXO_R14_iPhone
+          path: build/MYETECHXO_R14_unsigned.ipa
           if-no-files-found: error

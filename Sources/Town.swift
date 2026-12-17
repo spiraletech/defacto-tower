@@ -440,6 +440,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
         if let report=GuffCortex.direct(resident:name,message:text,context:ctx){
             complete(id,world,text,report,"CORTEX · Report");return
         }
+        if let social=GuffSocial.reply(name,text,ctx){
+            complete(id,world,text,social,"GUFF · Social");return
+        }
         let banter=GuffBanter.kind(text)
         if banter==nil,let direct=GuffResonance.immediate(resident:name,message:text,context:ctx){
             complete(id,world,text,direct,"XENO · Dialogue")
@@ -536,7 +539,7 @@ final class StartController:UIViewController {
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
         stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · R13.1",12,true))
+        stack.addArrangedSubview(titleLabel("myetechxo · R14",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)

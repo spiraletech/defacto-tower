@@ -21,6 +21,31 @@ import Foundation
             precondition(GuffBanter.fallback(resident:name,kind:.ribbing,context:c) != first)
             precondition(GuffBanter.style(name).contains("serious requests"))
         }
+        func response(_ name:String,_ q:String,_ turns:[GuffTurn]) -> String? {
+            GuffSocial.reply(name,q,GuffContext(room:2,x:0,y:0,visits:1,notes:[],recent:turns,lighting:"dusk"))
+        }
+        func turn(_ q:String) -> GuffTurn { GuffTurn(resident:"OP",question:q,answer:"private text") }
+        let roast = turn("fuck you lol"), fight = turn("fuck you"), fries = turn("i owe you fries")
+        precondition(response("OP","yo",[roast]) != response("OP","yo",[fight]))
+        precondition(response("OP","yo",[fight,turn("my bad")]) == nil)
+        precondition(response("FORM","yo",[roast]) == nil)
+        precondition(response("OP","yo",[fries])?.contains("fries") == true)
+        precondition(response("OP","yo",[fries,turn("here's your fries")])?.contains("fries") != true)
+        let peer = response("FORM","how's OP?",[roast])
+        precondition(peer != nil && peer != response("FORM","how's OP?",[]) && peer?.contains("private") == false)
+        precondition(response("OP","where the fuck are we?",[])?.contains("SafeHouse") == true)
+        for q in ["fix this fucking bug lol","fuck you why did it crash","research fries","remember my promise","I need help"] {
+            precondition(response("OP",q,[fight,fries]) == nil)
+        }
+        for name in residents {
+            var rows = [GuffTurn]()
+            for _ in 0..<20 {
+                let c = GuffContext(room:0,x:0,y:0,visits:1,notes:[],recent:rows)
+                let answer = GuffBanter.fallback(resident:name,kind:.joke,context:c)
+                precondition(answer != rows.last?.answer)
+                rows.append(GuffTurn(resident:name,question:"roast me",answer:answer))
+            }
+        }
         print("PASS: slang and profanity recognition, playful versus technical routing, role-specific voices, nonrepeating offline banter")
     }
 }
