@@ -7,12 +7,22 @@ import Foundation
                     GuffTurn(resident:"FORM",question:"Design a warmer town palette",answer:"Try warm light",provider:"PRISM · Neural"),
                     GuffTurn(resident:"FORM",question:"preview dusk lighting",answer:"Applied temporary dusk preview.",provider:"WORK · World preview")]
         let ctx=GuffContext(room:0,x:3,y:4,visits:2,notes:[],recent:recent,lighting:"dusk")
-        precondition(GuffCortex.direct(resident:"OP",message:"Updates about the system",context:ctx)?.hasPrefix("R14 ") == true)
+        precondition(GuffCortex.direct(resident:"OP",message:"Updates about the system",context:ctx)?.hasPrefix("DeFacto 32 v1.0.1 ") == true)
         precondition(GuffCortex.request("Updates about the system",context:ctx) == .status)
         for q in ["What bugs","Which issues are left?","Any defects?","What is broken?"]{
             let answer=GuffCortex.direct(resident:"FORM",message:q,context:ctx)
             precondition(answer != nil && answer!.contains("truncated") && answer!.contains("repeated"))
         }
+        func dev(_ q:String)->String {
+            GuffCortex.devReply(resident:"FORM",message:q,context:ctx,engine:"Ready",storageReady:true) ?? ""
+        }
+        precondition(dev("Anything u need me to tell the coding agent?? Is there bugs?").contains("Proposal"))
+        for q in ["Yes do u have access to the kernel?","do u have acess to the kernal?"] { precondition(dev(q).hasPrefix("No kernel")) }
+        precondition(dev("your responses arent always accurate or understanding of typos").hasPrefix("Feedback"))
+        precondition(dev("What do you want in the next update?").contains("Check:"))
+        precondition(dev("diagnostics").contains("World preview"))
+        precondition(dev("fuck you lol").isEmpty)
+        precondition(GuffCortex.unsupportedWork("I'll fix it as soon as I get a chance."))
         let frame=GuffGrounding.frame(resident:"FORM",message:"What bugs",context:ctx)
         precondition(GuffCortex.unsupportedWork(bad))
         precondition(GuffCortex.rejection("Well, "+bad,frame:frame,context:ctx) != nil)

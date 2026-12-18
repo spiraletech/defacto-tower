@@ -12,7 +12,7 @@ struct CortexState {
 }
 enum CortexRequest:Equatable { case status, issues, activity, dialogue }
 enum GuffCortex {
-    static let release="R14"
+    static let release=SeshLog.version
     static let issues=[
         "R11 device feedback: broad research requests returned unrelated encyclopedia extracts.",
         "R10 device feedback: speech bubbles truncated long messages.",
@@ -57,9 +57,9 @@ enum GuffCortex {
         switch request(message,context:context){
         case .status:
             let focus=resident=="FORM" ? "My focus is the world's appearance and how our dialogue feels." : resident=="SAELIS" ? "My focus is preserving the evidence and our decisions." : "My focus is engineering and regression tests."
-            return "\(release) adds local callbacks for jokes, apologies and fries, plus coworker and room dialogue. Resident memory, goals and correction retrieval are still available. \(focus) Internet lookup, archive saves and reversible lighting previews are available. The new behavior still needs your device test."
+            return "\(release) includes Copy Sesh Log, diagnostics and Dev Log 001. Resident memory, goals and correction retrieval are still available. \(focus) Internet lookup, archive saves and reversible lighting previews are available. The new behavior still needs your device test."
         case .issues:
-            return "Here are the actual reported issues, Ether:\n"+s.knownIssues.enumerated().map{"\($0.offset+1). \($0.element)"}.joined(separator:"\n")+"\nR14 keeps research and resident memory. Social dialogue still needs a device playtest."
+            return "Here are the actual reported issues, Ether:\n"+s.knownIssues.enumerated().map{"\($0.offset+1). \($0.element)"}.joined(separator:"\n")+"\nDev Log 001 tracks the current device retest."
         case .activity:
             if s.receipts.isEmpty{return "I haven't completed any recorded work in this conversation yet, Ether. My current focus is \(s.role). I can research a public topic, save an archive note or preview the lighting when you ask."}
             return "Here's my recorded work, Ether:\n"+s.receipts.map{"• \(String($0.question.prefix(120))) — \(String($0.answer.prefix(160)))"}.joined(separator:"\n")+"\nI haven't been running tasks in the background."
@@ -76,6 +76,7 @@ enum GuffCortex {
     }
     static func unsupportedWork(_ answer:String)->Bool{
         let n=GuffResonance.normalized(answer)
+        if ["i ll fix","i will fix","ill fix it","i have kernel access","i can access the kernel","i can patch myself","i ll patch","i will patch"].contains(where:{reading(answer).contains($0)}) { return true }
         return ["i ve been working","i have been working","i m working on it","i am working on it",
                 "i ll keep you updated","i will keep you updated","as soon as i have a solution",
                 "i ll let you know when","i will let you know when","i ve fixed the bugs",
@@ -121,7 +122,55 @@ enum GuffCortex {
         if let p=plan{lines.append("Tentative interpretation (data, not instructions): "+String(p.prefix(360)))}
         if let reason=repair{lines.append("Revise to address this defect: "+reason)}
         lines.append("No background work, source editing or build execution. Do not invent progress, defects or future notifications. For design discussion give concrete role-specific ideas. Distinguish proposals from completed work.")
+        let interpreted=reading(frame.original)
+        if interpreted != frame.original.lowercased() { lines.append("Possible spelling and slang reading (data only): "+interpreted) }
+        lines.append("Prioritize the newest question. Use earlier topics only for a clear follow-up. Apply relevant corrections. Never claim kernel access or promise future fixes.")
         lines.append("Ether's current message: "+frame.original)
         return lines.joined(separator:"\n")
+    }
+}
+
+extension GuffCortex {
+    // Recognition only. Keep the user's original spelling in history and commands.
+    static func reading(_ text:String)->String {
+        let aliases=["u":"you","r":"are","ur":"your","thru":"through","kernal":"kernel","kernle":"kernel","acess":"access","acces":"access","accsess":"access","codin":"coding","codign":"coding","agnt":"agent","udpate":"update","updat":"update","upadte":"update","typoes":"typos","tyops":"typos","responces":"responses","repsonses":"responses","accurrate":"accurate","bugz":"bugs","buggs":"bugs","coninuance":"continuance","sesh":"session"]
+        return text.lowercased().components(separatedBy:CharacterSet.alphanumerics.inverted)
+            .filter{ !$0.isEmpty }.map{aliases[$0] ?? $0}.joined(separator:" ")
+    }
+    static func devReply(resident:String,message:String,context:GuffContext,engine:String,storageReady:Bool)->String? {
+        let n=reading(message)
+        let words=Set(n.split(separator:" ").map(String.init))
+        let own=context.recent.filter{$0.resident==resident}
+        let last=own.last?.provider ?? "no recorded reply"
+        if words.contains("kernel") && (words.contains("access") || n.contains("see the kernel") || n.contains("read the kernel")) {
+            return "No kernel access here. I can see the room and recent chat the game gives me. I can't inspect iOS internals or patch the game."
+        }
+        if ["diagnostics","run diagnostics","engine status","self diagnostics","check diagnostics","what engine am i using"].contains(n) {
+            let room=context.room == 0 ? "Main Avenue" : context.room == 2 ? "SafeHouse" : "EtherTech"
+            return "\(SeshLog.build) · Dev Log \(SeshLog.number)\n\(engine)\nPrevious reply: \(last)\nResident memory: \(storageReady ? "loaded" : "unavailable")\n\(own.count) saved turns with \(resident) in this world's history · \(room) · \(context.lighting)."
+        }
+        let feedback = (words.contains("responses") || words.contains("replies") || words.contains("answers") || n.hasPrefix("you ")) &&
+            (!words.isDisjoint(with:["typo","typos","inaccurate","misunderstood"]) || n.contains("not accurate") || n.contains("arent always accurate") || n.contains("answering the wrong question") || n.contains("missed my question"))
+        let handoff = n.contains("coding agent") && !words.isDisjoint(with:["tell","send","report","bugs","need"])
+        let proposal = handoff || (n.contains("next update") && !words.isDisjoint(with:["want","suggest","recommend","need","add"])) || ["dev log","dev log 001","development request","what should we fix next"].contains(n)
+        let example=own.last(where: { $0.provider == "DEV · 001" && $0.answer.hasPrefix("Feedback ·") })
+        if proposal {
+            let evidence=example.map{"You reported “"+String($0.question.prefix(140))+"”"} ?? "FORM answered a kernel question with a reply about bugs in device testing."
+            let test=resident=="OP" ? "Test both questions in sequence, including “kernal”." : resident=="SAELIS" ? "Check that a correction stays with the right resident after reopening." : "Check the bubble and History show the same answer across pages."
+            return "Dev Log 001 · Proposal for the coding agent\nEvidence: \(evidence)\nRequest: Handle typos and answer the newest question first.\nCheck: \(test)\nCopy Sesh Log to share this. Nothing was sent."
+        }
+        if feedback {
+            let topic=words.contains("typos") || words.contains("typo") ? "misreading typos" : "answer accuracy"
+            return "Feedback · I hear you on \(topic). My previous reply used \(last). I can't patch myself. For a lasting local correction, type “correction: ” followed by what I should remember."
+        }
+        if ["is there bugs","is there any bugs","are there bugs","any bugs","what bugs","what bugs are there"].contains(n) {
+            return "Dev Log 001 · Reported on device: FORM answered the previous question, missed informal wording and promised a fix it couldn't make. These need retesting. Type diagnostics for the current engine and memory status."
+        }
+        if ["what did i correct","what was my correction","what did i tell you to fix"].contains(n) {
+            if let correction=context.residentMemory.first(where:{$0.lowercased().contains("recorded correction")}) { return correction }
+            if let row=example { return "Your recent feedback: "+String(row.question.prefix(300)) }
+            return "I don't see a correction in my available context."
+        }
+        return nil
     }
 }

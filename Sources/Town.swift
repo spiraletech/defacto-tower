@@ -280,7 +280,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
         input.setContentHuggingPriority(.defaultLow,for:.horizontal);sendButton.setContentHuggingPriority(.required,for:.horizontal);sendButton.setContentCompressionResistancePriority(.required,for:.horizontal)
         panel.axis = .vertical;panel.spacing=5;panel.backgroundColor=forest;panel.layer.cornerRadius=12;panel.layer.borderWidth=1;panel.layer.borderColor=gold.cgColor
         panel.isLayoutMarginsRelativeArrangement=true;panel.layoutMargins=UIEdgeInsets(top:6,left:10,bottom:6,right:10)
-        let views:[UIView] = [header,history,status,compose];for v in views{panel.addArrangedSubview(v)}
+        let views:[UIView] = [header,history,button("Copy Sesh Log",#selector(copySeshLog)),status,compose];for v in views{panel.addArrangedSubview(v)}
         panel.translatesAutoresizingMaskIntoConstraints=false;panel.isHidden=true;view.addSubview(panel)
         let safe=view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([panel.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8),panel.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8),panel.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor,constant:-6),input.heightAnchor.constraint(greaterThanOrEqualToConstant:36)])
@@ -306,6 +306,16 @@ final class TownController:UIViewController,UITextFieldDelegate {
         _ = MemoryStore.shared.encounter(residents[id].name)
         refreshHistory();scene.speech(id,"Hey, Ether.")
         input.becomeFirstResponder()
+    }
+    @objc private func copySeshLog(){
+        guard let id=selected else{return}
+        let name=residents[id].name
+        guard let log=SeshLog.render(world:worldID,resident:name,rows:chat.history(world:worldID),pending:transientTurn) else {
+            status.text="No \(name) messages to copy yet.";return
+        }
+        UIPasteboard.general.setItems([["public.utf8-plain-text":log]],options:[.localOnly:true])
+        status.text="Copied \(name) history · Dev Log \(SeshLog.number)"
+        UIAccessibility.post(notification:.announcement,argument:status.text)
     }
     @objc private func toggleHistory(){
         history.isHidden.toggle()
@@ -353,7 +363,7 @@ final class TownController:UIViewController,UITextFieldDelegate {
     }
     private func complete(_ id:Int,_ world:Int,_ question:String,_ answer:String,_ source:String){
         guard selected==id,worldID==world else{return}
-        let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source)
+        let turn=GuffTurn(resident:residents[id].name,question:question,answer:answer,provider:source,entryID:UUID().uuidString,recordedAt:ISO8601DateFormatter().string(from:Date()),recordedBuild:SeshLog.build)
         let saved=chat.append(world:world,turn:turn);transientTurn=saved ? nil:turn
         let memorySaved=mind.observe(world:world,turn:turn)
         status.text = !saved ? "Reply not saved" : !memorySaved ? "Resident memory unavailable or full" : "Tap speech bubble to continue long replies"
@@ -436,6 +446,9 @@ final class TownController:UIViewController,UITextFieldDelegate {
             }
             return
         case .chat:break
+        }
+        if let report=GuffCortex.devReply(resident:name,message:text,context:ctx,engine:mode,storageReady:memoryReady){
+            complete(id,world,text,report,"DEV · 001");return
         }
         if let report=GuffCortex.direct(resident:name,message:text,context:ctx){
             complete(id,world,text,report,"CORTEX · Report");return
@@ -538,8 +551,8 @@ final class StartController:UIViewController {
         let stack=UIStackView();stack.axis = .vertical;stack.spacing=12;stack.translatesAutoresizingMaskIntoConstraints=false;scroll.addSubview(stack)
         NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:safe.topAnchor),scroll.bottomAnchor.constraint(equalTo:safe.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:safe.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:safe.trailingAnchor),stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:24),stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-24),stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-24),stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-48)])
         stack.addArrangedSubview(titleLabel("ETHERTECH PRESENTS",11,true))
-        stack.addArrangedSubview(titleLabel("DEFACTO\nTOWN",38,true))
-        stack.addArrangedSubview(titleLabel("myetechxo · R14",12,true))
+        stack.addArrangedSubview(titleLabel("DEFACTO\n32",38,true))
+        stack.addArrangedSubview(titleLabel("v1.0.1 · DEV LOG 001",12,true))
         let art=UIImageView(image:UIImage(named:"preview.jpg"));art.contentMode = .scaleAspectFit;art.clipsToBounds=true
         art.layer.cornerRadius=8;art.backgroundColor=forest;art.layer.borderWidth=1;art.layer.borderColor=gold.cgColor
         art.heightAnchor.constraint(equalToConstant:205).isActive=true;stack.addArrangedSubview(art)

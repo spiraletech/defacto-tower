@@ -25,6 +25,14 @@ import Foundation
         let corrupt=Data([0,1,2]);defaults.set(corrupt,forKey:"defacto.chat.v1.3")
         precondition(!store.append(world:3,turn:GuffTurn(resident:"OP",question:"hi",answer:"mock")))
         precondition(defaults.data(forKey:"defacto.chat.v1.3")==corrupt)
+        let legacy = try! JSONDecoder().decode(GuffTurn.self,from:Data(#"{"resident":"FORM","question":"u there?","answer":"🎨"}"#.utf8))
+        let fresh = GuffTurn(resident:"FORM",question:"typos",answer:"line 1\nline 2",provider:"DEV · 001",entryID:"XYZ",recordedAt:"now",recordedBuild:"26")
+        precondition(store.append(world:4,turn:fresh))
+        let saved = reopened.history(world:4)
+        precondition(saved == [fresh])
+        let log = SeshLog.render(world:4,resident:"FORM",rows:[legacy]+saved+[GuffTurn(resident:"OP",question:"secret",answer:"private")],pending:fresh)!
+        for word in ["Dev Log 001","legacy","🎨","XYZ","UNSAVED","line 1\nline 2","DEV · 001"] { precondition(log.contains(word)) }
+        precondition(!log.contains("secret") && SeshLog.render(world:4,resident:"OP",rows:saved,pending:fresh) == nil)
         print("PASS: mock context, 32 public repository names, role proposals, 1000 bounded turns, persistence, invalid input and corrupt-save protection")
     }
 }

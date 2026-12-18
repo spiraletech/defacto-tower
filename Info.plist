@@ -3,12 +3,12 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.ethertech.defactotown.oilworld</string>
 <key>CFBundleExecutable</key><string>DefactoTown</string>
-<key>CFBundleName</key><string>myetechxo</string>
-<key>CFBundleDisplayName</key><string>myetechxo</string>
+<key>CFBundleName</key><string>DeFacto 32</string>
+<key>CFBundleDisplayName</key><string>DeFacto 32</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleShortVersionString</key><string>1.21.0</string>
-<key>CFBundleVersion</key><string>25</string>
+<key>CFBundleShortVersionString</key><string>1.0.1</string>
+<key>CFBundleVersion</key><string>26</string>
 <key>MinimumOSVersion</key><string>16.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
 <key>LSRequiresIPhoneOS</key><true/>

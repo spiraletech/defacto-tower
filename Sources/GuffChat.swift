@@ -6,6 +6,9 @@ struct GuffTurn: Codable, Equatable {
     let question: String
     let answer: String
     var provider: String? = nil
+    var entryID:String? = nil
+    var recordedAt:String? = nil
+    var recordedBuild:String? = nil
 }
 struct GuffContext {
     let room: Int
@@ -90,5 +93,28 @@ final class GuffChatStore {
         rows=Array(rows.suffix(Self.limit))
         guard let data=try? JSONEncoder().encode(rows),data.count<=256_000 else{return false}
         defaults.set(data,forKey:k);return true
+    }
+}
+
+enum SeshLog {
+    static let version="DeFacto 32 v1.0.1"
+    static let number="001"
+    static var build:String {
+        let code=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "test"
+        return "\(version) · build \(code)"
+    }
+    static func render(world:Int,resident:String,rows:[GuffTurn],pending:GuffTurn?)->String? {
+        var entries=rows.filter{$0.resident==resident}
+        let saved=entries.count
+        if let t=pending,t.resident==resident { entries.append(t) }
+        guard !entries.isEmpty else{return nil}
+        var blocks=["\(build) · Dev Log \(number)\nWorld \(world) · \(resident) · \(entries.count) exchanges\nExported \(ISO8601DateFormatter().string(from:Date())) · last \(GuffChatStore.limit) saved turns across this world"]
+        for (i,t) in entries.enumerated(){
+            let stamp=[t.recordedAt,t.recordedBuild,t.entryID].compactMap{$0}.joined(separator:" · ")
+            let state=i>=saved ? " · UNSAVED":""
+            let source=t.provider ?? "unknown source"
+            blocks.append("[\(i+1)] \(stamp.isEmpty ? "legacy" : stamp) · \(source)\(state)\nETHER: \(t.question)\n\(resident): \(t.answer)")
+        }
+        return blocks.joined(separator:"\n\n")
     }
 }

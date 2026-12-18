@@ -125,7 +125,7 @@ final class GuffMindStore {
             body=Self.clipped(body+"\nRecorded report excerpt: "+turn.answer)
             return append(&b,resident:turn.resident,kind:source=="WORK · Research" ? .research:.action,text:body,pinned:false)
         }
-        if lower.hasPrefix("i meant ") || lower.hasPrefix("no, ") || lower.hasPrefix("don't call me ") || lower.hasPrefix("dont call me "){
+        if (source=="DEV · 001" && turn.answer.hasPrefix("Feedback ·")) || lower.hasPrefix("i meant ") || lower.hasPrefix("no, ") || lower.hasPrefix("don't call me ") || lower.hasPrefix("dont call me "){
             return append(&b,resident:turn.resident,kind:.correction,text:Self.clipped(q),pinned:false)
         }
         guard Self.terms(q).count>=3,source != "CORTEX · Report",!source.hasPrefix("WORK ·") else{return true}
